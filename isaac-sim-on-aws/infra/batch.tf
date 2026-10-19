@@ -1,211 +1,89 @@
-data "aws_caller_identity" "current" {}
+# =============================================================================
+# AWS BATCH: Isaac Sim parallel headless simulation (OPTIONAL)
+# Folded from isaac-sim-on-aws/infra/batch/ per PR #17 review (F028 / F029).
+# Mirrors the GR00T enable_batch + Foundation-SSM-VPC pattern; OFF by default
+# (count = 0), so with enable_batch unset the plan is unchanged.
+# Self-contained: relies only on the parent root's local.prefix and the shared
+# var.project_name / var.environment / var.aws_region.
+# =============================================================================
 
-data "aws_availability_zones" "available" {
-  state = "available"
+variable "enable_batch" {
+  description = "Enable the Isaac Sim AWS Batch stack (compute env, queue, job def, S3, ECR, observability). Off by default."
+  type        = bool
+  default     = false
+}
+
+variable "batch_gpu_instance_types" {
+  description = "GPU instance types the Batch compute environment may launch (Isaac Sim needs RT Cores - G family only)"
+  type        = list(string)
+  default     = ["g6e.2xlarge", "g6.2xlarge", "g5.2xlarge", "g5.4xlarge"]
+}
+
+variable "batch_max_vcpus" {
+  description = "Maximum vCPUs for the GPU compute environment (an array of 4 jobs needs 32)"
+  type        = number
+  default     = 80
+}
+
+variable "batch_image_tag" {
+  description = "ECR image tag the job definition runs (immutable; bump to release new code)"
+  type        = string
+  default     = "v1"
+}
+
+variable "batch_alert_email" {
+  description = "Email to subscribe to job-failure alerts (optional - empty to skip)"
+  type        = string
+  default     = ""
+}
+
+variable "batch_vpc_id" {
+  description = "VPC for Batch. Empty (default) reads /<project_name>/vpc-id from SSM (Foundation). Set together with batch_private_subnet_ids to override."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.batch_vpc_id == "" || can(regex("^vpc-[0-9a-f]{8,17}$", var.batch_vpc_id))
+    error_message = "batch_vpc_id must be empty or a VPC ID (vpc-xxxxxxxx)."
+  }
+}
+
+variable "batch_private_subnet_ids" {
+  description = "Private subnets for Batch GPU instances. Empty (default) reads /<project_name>/private-subnet-ids from SSM. Must belong to batch_vpc_id."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for s in var.batch_private_subnet_ids : can(regex("^subnet-[0-9a-f]{8,17}$", s))])
+    error_message = "batch_private_subnet_ids must contain only subnet IDs (subnet-xxxxxxxx)."
+  }
+}
+
+# --- Foundation network (read from SSM when overrides not provided) ---
+
+data "aws_ssm_parameter" "batch_vpc_id" {
+  count = var.enable_batch && var.batch_vpc_id == "" ? 1 : 0
+  name  = "/${var.project_name}/vpc-id"
+}
+
+data "aws_ssm_parameter" "batch_private_subnet_ids" {
+  count = var.enable_batch && length(var.batch_private_subnet_ids) == 0 ? 1 : 0
+  name  = "/${var.project_name}/private-subnet-ids"
 }
 
 locals {
-  prefix = "${var.project_name}-${var.environment}"
-  azs    = slice(data.aws_availability_zones.available.names, 0, 3)
+  batch_vpc_id = var.enable_batch ? (
+    var.batch_vpc_id != "" ? var.batch_vpc_id : data.aws_ssm_parameter.batch_vpc_id[0].value
+  ) : ""
+  batch_subnet_ids = var.enable_batch ? (
+    length(var.batch_private_subnet_ids) > 0 ? var.batch_private_subnet_ids : split(",", data.aws_ssm_parameter.batch_private_subnet_ids[0].value)
+  ) : []
 }
 
 # =============================================================================
-# VPC (3 AZs, single NAT gateway, private egress)
-# =============================================================================
-
-resource "aws_vpc" "main" {
-  cidr_block           = var.vpc_cidr
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-vpc"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.main.id
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-igw"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_subnet" "public" {
-  count                   = length(local.azs)
-  vpc_id                  = aws_vpc.main.id
-  cidr_block              = cidrsubnet(var.vpc_cidr, 8, count.index)
-  availability_zone       = local.azs[count.index]
-  map_public_ip_on_launch = true
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-public-${count.index}"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_subnet" "private" {
-  count             = length(local.azs)
-  vpc_id            = aws_vpc.main.id
-  cidr_block        = cidrsubnet(var.vpc_cidr, 8, count.index + 10)
-  availability_zone = local.azs[count.index]
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-private-${count.index}"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_eip" "nat" {
-  domain = "vpc"
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-nat-eip"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_nat_gateway" "main" {
-  allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-nat"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-
-  depends_on = [aws_internet_gateway.main]
-}
-
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
-
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.main.id
-  }
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-public-rt"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.main.id
-
-  route {
-    cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.main.id
-  }
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-private-rt"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_route_table_association" "public" {
-  count          = length(aws_subnet.public)
-  subnet_id      = aws_subnet.public[count.index].id
-  route_table_id = aws_route_table.public.id
-}
-
-resource "aws_route_table_association" "private" {
-  count          = length(aws_subnet.private)
-  subnet_id      = aws_subnet.private[count.index].id
-  route_table_id = aws_route_table.private.id
-}
-
-# =============================================================================
-# VPC FLOW LOGS (all traffic — network audit trail)
-# =============================================================================
-
-resource "aws_cloudwatch_log_group" "flow_logs" {
-  name              = "/isaac-sim/vpc-flow-logs"
-  retention_in_days = 14
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-flow-logs"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-resource "aws_iam_role" "flow_logs" {
-  name = "${local.prefix}-isaac-sim-flow-logs-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "vpc-flow-logs.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
-}
-
-resource "aws_iam_role_policy" "flow_logs" {
-  name = "${local.prefix}-isaac-sim-flow-logs"
-  role = aws_iam_role.flow_logs.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "logs:CreateLogStream",
-        "logs:PutLogEvents",
-        "logs:DescribeLogStreams",
-      ]
-      Resource = "${aws_cloudwatch_log_group.flow_logs.arn}:*"
-    }]
-  })
-}
-
-moved {
-  from = aws_flow_log.reject
-  to   = aws_flow_log.all
-}
-
-resource "aws_flow_log" "all" {
-  iam_role_arn    = aws_iam_role.flow_logs.arn
-  log_destination = aws_cloudwatch_log_group.flow_logs.arn
-  traffic_type    = "ALL"
-  vpc_id          = aws_vpc.main.id
-
-  tags = {
-    Name        = "${local.prefix}-isaac-sim-flow-log"
-    Project     = var.project_name
-    Environment = var.environment
-    Component   = "isaac-sim-batch"
-  }
-}
-
-# =============================================================================
-# S3 BUCKET (configs, assets, results — SSE-S3, TLS-only, results expire 30d)
+# S3 BUCKET (configs, results - SSE-S3, TLS-only, results expire 30d)
 # =============================================================================
 
 resource "aws_s3_bucket" "sim" {
+  count         = var.enable_batch ? 1 : 0
   bucket_prefix = "${local.prefix}-isaac-sim-"
   force_destroy = true
 
@@ -218,7 +96,8 @@ resource "aws_s3_bucket" "sim" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "sim" {
-  bucket = aws_s3_bucket.sim.id
+  count  = var.enable_batch ? 1 : 0
+  bucket = aws_s3_bucket.sim[0].id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -228,7 +107,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "sim" {
 }
 
 resource "aws_s3_bucket_versioning" "sim" {
-  bucket = aws_s3_bucket.sim.id
+  count  = var.enable_batch ? 1 : 0
+  bucket = aws_s3_bucket.sim[0].id
 
   versioning_configuration {
     status = "Enabled"
@@ -236,7 +116,8 @@ resource "aws_s3_bucket_versioning" "sim" {
 }
 
 resource "aws_s3_bucket_public_access_block" "sim" {
-  bucket                  = aws_s3_bucket.sim.id
+  count                   = var.enable_batch ? 1 : 0
+  bucket                  = aws_s3_bucket.sim[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -244,7 +125,8 @@ resource "aws_s3_bucket_public_access_block" "sim" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "sim" {
-  bucket = aws_s3_bucket.sim.id
+  count  = var.enable_batch ? 1 : 0
+  bucket = aws_s3_bucket.sim[0].id
 
   rule {
     id     = "CleanupResults"
@@ -265,7 +147,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "sim" {
 }
 
 resource "aws_s3_bucket_policy" "sim" {
-  bucket = aws_s3_bucket.sim.id
+  count  = var.enable_batch ? 1 : 0
+  bucket = aws_s3_bucket.sim[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -275,8 +158,8 @@ resource "aws_s3_bucket_policy" "sim" {
       Principal = "*"
       Action    = "s3:*"
       Resource = [
-        aws_s3_bucket.sim.arn,
-        "${aws_s3_bucket.sim.arn}/*",
+        aws_s3_bucket.sim[0].arn,
+        "${aws_s3_bucket.sim[0].arn}/*",
       ]
       Condition = {
         Bool = { "aws:SecureTransport" = "false" }
@@ -286,10 +169,11 @@ resource "aws_s3_bucket_policy" "sim" {
 }
 
 # =============================================================================
-# ECR REPOSITORY (Isaac Sim container image — immutable tags, scan on push)
+# ECR REPOSITORY (Isaac Sim container image - immutable tags, scan on push)
 # =============================================================================
 
 resource "aws_ecr_repository" "isaac_sim" {
+  count                = var.enable_batch ? 1 : 0
   name                 = "isaac-sim-batch"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = true
@@ -307,7 +191,8 @@ resource "aws_ecr_repository" "isaac_sim" {
 }
 
 resource "aws_ecr_lifecycle_policy" "isaac_sim" {
-  repository = aws_ecr_repository.isaac_sim.name
+  count      = var.enable_batch ? 1 : 0
+  repository = aws_ecr_repository.isaac_sim[0].name
 
   policy = jsonencode({
     rules = [{
@@ -324,11 +209,12 @@ resource "aws_ecr_lifecycle_policy" "isaac_sim" {
 }
 
 # =============================================================================
-# IAM — JOB ROLE (container task role: scoped S3 + CloudWatch metrics)
+# IAM - JOB ROLE (container task role: scoped S3 + CloudWatch metrics)
 # =============================================================================
 
 resource "aws_iam_role" "job" {
-  name = "${local.prefix}-isaac-sim-job-role"
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-job-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -348,8 +234,9 @@ resource "aws_iam_role" "job" {
 }
 
 resource "aws_iam_role_policy" "job" {
-  name = "${local.prefix}-isaac-sim-job"
-  role = aws_iam_role.job.id
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-job"
+  role  = aws_iam_role.job[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -359,29 +246,26 @@ resource "aws_iam_role_policy" "job" {
         Effect = "Allow"
         Action = ["s3:GetObject"]
         Resource = [
-          "${aws_s3_bucket.sim.arn}/configs/*",
+          "${aws_s3_bucket.sim[0].arn}/configs/*",
         ]
       },
       {
         Sid      = "WriteResults"
         Effect   = "Allow"
         Action   = ["s3:PutObject"]
-        Resource = ["${aws_s3_bucket.sim.arn}/results/*"]
+        Resource = ["${aws_s3_bucket.sim[0].arn}/results/*"]
       },
       {
-        # Hard ceiling: the job role can PutObject ONLY to results/*, and to no
-        # other bucket. Blocks result exfiltration to an attacker-controlled
-        # bucket even if the upload destination is overridden at submit time.
         Sid         = "DenyPutObjectOutsideResults"
         Effect      = "Deny"
         Action      = ["s3:PutObject"]
-        NotResource = ["${aws_s3_bucket.sim.arn}/results/*"]
+        NotResource = ["${aws_s3_bucket.sim[0].arn}/results/*"]
       },
       {
         Sid      = "ListBucket"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
-        Resource = [aws_s3_bucket.sim.arn]
+        Resource = [aws_s3_bucket.sim[0].arn]
       },
       {
         Sid      = "PublishMetrics"
@@ -397,11 +281,12 @@ resource "aws_iam_role_policy" "job" {
 }
 
 # =============================================================================
-# IAM — INSTANCE ROLE (EC2 hosts Batch launches: ECS + ECR pull + logs)
+# IAM - INSTANCE ROLE (EC2 hosts Batch launches: ECS + ECR pull + logs)
 # =============================================================================
 
 resource "aws_iam_role" "instance" {
-  name = "${local.prefix}-isaac-sim-instance-role"
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-instance-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -421,23 +306,27 @@ resource "aws_iam_role" "instance" {
 }
 
 resource "aws_iam_role_policy_attachment" "instance_ecs" {
-  role       = aws_iam_role.instance.name
+  count      = var.enable_batch ? 1 : 0
+  role       = aws_iam_role.instance[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role"
 }
 
 resource "aws_iam_instance_profile" "instance" {
-  name = "${local.prefix}-isaac-sim-instance-profile"
-  role = aws_iam_role.instance.name
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-instance-profile"
+  role  = aws_iam_role.instance[0].name
 }
 
 # =============================================================================
-# BATCH — EGRESS SECURITY GROUP, LAUNCH TEMPLATE, COMPUTE ENV, QUEUE, JOB DEF
+# BATCH - EGRESS SECURITY GROUP, LAUNCH TEMPLATE, COMPUTE ENV, QUEUE, JOB DEF
+# Network comes from the Foundation VPC via SSM (local.batch_vpc_id / subnets).
 # =============================================================================
 
 resource "aws_security_group" "batch" {
+  count       = var.enable_batch ? 1 : 0
   name        = "${local.prefix}-isaac-sim-batch-sg"
   description = "Egress-only SG for Isaac Sim Batch GPU instances (NGC + asset pulls, ECR, S3)"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = local.batch_vpc_id
 
   egress {
     from_port   = 0
@@ -457,7 +346,8 @@ resource "aws_security_group" "batch" {
 
 # Encrypted 100 GB gp3 root volume + IMDSv2 (device name matches the ECS GPU AMI)
 resource "aws_launch_template" "gpu" {
-  name = "${local.prefix}-isaac-sim-gpu"
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-gpu"
 
   block_device_mappings {
     device_name = "/dev/xvda"
@@ -480,34 +370,28 @@ resource "aws_launch_template" "gpu" {
   }
 }
 
-# On-Demand GPU compute environment.
-# NOTE: This sample uses On-Demand for reliable placement. AWS Batch does NOT
-# automatically fall back from a Spot compute environment to On-Demand when Spot
-# capacity is unavailable, so a Spot-first queue can leave GPU jobs stuck in
-# RUNNABLE. For Spot savings, add a Spot compute environment and handle Spot
-# shortfalls yourself (see the blog's cost-optimization note).
-# Batch uses the service-linked role AWSServiceRoleForBatch (auto-created on
-# first use); no explicit service_role is set.
+# On-Demand GPU compute environment. See PR #17 review (F026/F023) re Spot.
+# Batch uses the service-linked role AWSServiceRoleForBatch (auto-created).
 resource "aws_batch_compute_environment" "ondemand" {
-  name = "${local.prefix}-isaac-sim-ondemand"
-  type = "MANAGED"
+  count = var.enable_batch ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-ondemand"
+  type  = "MANAGED"
 
   compute_resources {
     type                = "EC2"
     allocation_strategy = "BEST_FIT_PROGRESSIVE"
     min_vcpus           = 0
-    max_vcpus           = var.max_vcpus
-    instance_type       = var.gpu_instance_types
-    instance_role       = aws_iam_instance_profile.instance.arn
-    subnets             = aws_subnet.private[*].id
-    security_group_ids  = [aws_security_group.batch.id]
+    max_vcpus           = var.batch_max_vcpus
+    instance_type       = var.batch_gpu_instance_types
+    instance_role       = aws_iam_instance_profile.instance[0].arn
+    subnets             = local.batch_subnet_ids
+    security_group_ids  = [aws_security_group.batch[0].id]
 
     launch_template {
-      launch_template_id = aws_launch_template.gpu.id
+      launch_template_id = aws_launch_template.gpu[0].id
       version            = "$Latest"
     }
 
-    # GPU-optimized ECS AMI on Amazon Linux 2023 (bundles NVIDIA drivers + runtime)
     ec2_configuration {
       image_type = "ECS_AL2023_NVIDIA"
     }
@@ -522,13 +406,14 @@ resource "aws_batch_compute_environment" "ondemand" {
 }
 
 resource "aws_batch_job_queue" "sim" {
+  count    = var.enable_batch ? 1 : 0
   name     = "IsaacSim-SimQueue"
   state    = "ENABLED"
   priority = 1
 
   compute_environment_order {
     order               = 1
-    compute_environment = aws_batch_compute_environment.ondemand.arn
+    compute_environment = aws_batch_compute_environment.ondemand[0].arn
   }
 
   tags = {
@@ -540,6 +425,7 @@ resource "aws_batch_job_queue" "sim" {
 }
 
 resource "aws_cloudwatch_log_group" "sim" {
+  count             = var.enable_batch ? 1 : 0
   name              = "/isaac-sim/batch"
   retention_in_days = 14
 
@@ -552,13 +438,14 @@ resource "aws_cloudwatch_log_group" "sim" {
 }
 
 resource "aws_batch_job_definition" "sim" {
+  count                 = var.enable_batch ? 1 : 0
   name                  = "IsaacSim-SimJob"
   type                  = "container"
   platform_capabilities = ["EC2"]
 
   container_properties = jsonencode({
-    image      = "${aws_ecr_repository.isaac_sim.repository_url}:${var.image_tag}"
-    jobRoleArn = aws_iam_role.job.arn
+    image      = "${aws_ecr_repository.isaac_sim[0].repository_url}:${var.batch_image_tag}"
+    jobRoleArn = aws_iam_role.job[0].arn
 
     resourceRequirements = [
       { type = "VCPU", value = "8" },
@@ -567,13 +454,13 @@ resource "aws_batch_job_definition" "sim" {
     ]
 
     environment = [
-      { name = "S3_BUCKET", value = aws_s3_bucket.sim.bucket },
+      { name = "S3_BUCKET", value = aws_s3_bucket.sim[0].bucket },
     ]
 
     logConfiguration = {
       logDriver = "awslogs"
       options = {
-        "awslogs-group"         = aws_cloudwatch_log_group.sim.name
+        "awslogs-group"         = aws_cloudwatch_log_group.sim[0].name
         "awslogs-region"        = var.aws_region
         "awslogs-stream-prefix" = "sim"
       }
@@ -597,11 +484,12 @@ resource "aws_batch_job_definition" "sim" {
 }
 
 # =============================================================================
-# OBSERVABILITY — SNS TOPIC, DASHBOARD, FAILURE ALARM
+# OBSERVABILITY - SNS TOPIC, DASHBOARD, FAILURE ALARM
 # =============================================================================
 
 resource "aws_sns_topic" "alerts" {
-  name = "isaac-sim-alerts"
+  count = var.enable_batch ? 1 : 0
+  name  = "isaac-sim-alerts"
 
   tags = {
     Name        = "${local.prefix}-isaac-sim-alerts"
@@ -612,13 +500,14 @@ resource "aws_sns_topic" "alerts" {
 }
 
 resource "aws_sns_topic_subscription" "alert_email" {
-  count     = var.alert_email != "" ? 1 : 0
-  topic_arn = aws_sns_topic.alerts.arn
+  count     = var.enable_batch && var.batch_alert_email != "" ? 1 : 0
+  topic_arn = aws_sns_topic.alerts[0].arn
   protocol  = "email"
-  endpoint  = var.alert_email
+  endpoint  = var.batch_alert_email
 }
 
 resource "aws_cloudwatch_dashboard" "isaac_sim" {
+  count          = var.enable_batch ? 1 : 0
   dashboard_name = "Isaac-Sim"
 
   dashboard_body = jsonencode({
@@ -663,6 +552,7 @@ resource "aws_cloudwatch_dashboard" "isaac_sim" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "job_failures" {
+  count               = var.enable_batch ? 1 : 0
   alarm_name          = "IsaacSim-JobFailures"
   namespace           = "IsaacSim/Jobs"
   metric_name         = "JobFailed"
@@ -673,7 +563,7 @@ resource "aws_cloudwatch_metric_alarm" "job_failures" {
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
   alarm_description   = "Fires when one or more Isaac Sim Batch jobs report failure"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
+  alarm_actions       = [aws_sns_topic.alerts[0].arn]
 
   tags = {
     Name        = "${local.prefix}-isaac-sim-job-failures"
@@ -681,4 +571,123 @@ resource "aws_cloudwatch_metric_alarm" "job_failures" {
     Environment = var.environment
     Component   = "isaac-sim-batch"
   }
+}
+
+# =============================================================================
+# OUTPUTS (null when the Batch stack is disabled)
+# =============================================================================
+
+output "bucket_name" {
+  description = "S3 bucket for configs and results (generate_configs.py / uploads)"
+  value       = var.enable_batch ? aws_s3_bucket.sim[0].bucket : null
+}
+
+output "repo_uri" {
+  description = "ECR repository URI for the Isaac Sim container image"
+  value       = var.enable_batch ? aws_ecr_repository.isaac_sim[0].repository_url : null
+}
+
+output "job_queue" {
+  description = "AWS Batch job queue name (submit_job.py / submit_array_job.py target this)"
+  value       = var.enable_batch ? aws_batch_job_queue.sim[0].name : null
+}
+
+output "dashboard_url" {
+  description = "CloudWatch dashboard URL"
+  value       = var.enable_batch ? "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/Isaac-Sim" : null
+}
+
+# =============================================================================
+# MOVED BLOCKS - migrate a previously-deployed standalone batch state to the
+# count [0] addresses without destroy/recreate (per PR #17 F028 / Cosmos d9c53e1).
+# No-ops when there is no prior state at the source address.
+# =============================================================================
+
+moved {
+  from = aws_s3_bucket.sim
+  to   = aws_s3_bucket.sim[0]
+}
+moved {
+  from = aws_s3_bucket_server_side_encryption_configuration.sim
+  to   = aws_s3_bucket_server_side_encryption_configuration.sim[0]
+}
+moved {
+  from = aws_s3_bucket_versioning.sim
+  to   = aws_s3_bucket_versioning.sim[0]
+}
+moved {
+  from = aws_s3_bucket_public_access_block.sim
+  to   = aws_s3_bucket_public_access_block.sim[0]
+}
+moved {
+  from = aws_s3_bucket_lifecycle_configuration.sim
+  to   = aws_s3_bucket_lifecycle_configuration.sim[0]
+}
+moved {
+  from = aws_s3_bucket_policy.sim
+  to   = aws_s3_bucket_policy.sim[0]
+}
+moved {
+  from = aws_ecr_repository.isaac_sim
+  to   = aws_ecr_repository.isaac_sim[0]
+}
+moved {
+  from = aws_ecr_lifecycle_policy.isaac_sim
+  to   = aws_ecr_lifecycle_policy.isaac_sim[0]
+}
+moved {
+  from = aws_iam_role.job
+  to   = aws_iam_role.job[0]
+}
+moved {
+  from = aws_iam_role_policy.job
+  to   = aws_iam_role_policy.job[0]
+}
+moved {
+  from = aws_iam_role.instance
+  to   = aws_iam_role.instance[0]
+}
+moved {
+  from = aws_iam_role_policy_attachment.instance_ecs
+  to   = aws_iam_role_policy_attachment.instance_ecs[0]
+}
+moved {
+  from = aws_iam_instance_profile.instance
+  to   = aws_iam_instance_profile.instance[0]
+}
+moved {
+  from = aws_security_group.batch
+  to   = aws_security_group.batch[0]
+}
+moved {
+  from = aws_launch_template.gpu
+  to   = aws_launch_template.gpu[0]
+}
+moved {
+  from = aws_batch_compute_environment.ondemand
+  to   = aws_batch_compute_environment.ondemand[0]
+}
+moved {
+  from = aws_batch_job_queue.sim
+  to   = aws_batch_job_queue.sim[0]
+}
+moved {
+  from = aws_cloudwatch_log_group.sim
+  to   = aws_cloudwatch_log_group.sim[0]
+}
+moved {
+  from = aws_batch_job_definition.sim
+  to   = aws_batch_job_definition.sim[0]
+}
+moved {
+  from = aws_sns_topic.alerts
+  to   = aws_sns_topic.alerts[0]
+}
+moved {
+  from = aws_cloudwatch_dashboard.isaac_sim
+  to   = aws_cloudwatch_dashboard.isaac_sim[0]
+}
+moved {
+  from = aws_cloudwatch_metric_alarm.job_failures
+  to   = aws_cloudwatch_metric_alarm.job_failures[0]
 }
