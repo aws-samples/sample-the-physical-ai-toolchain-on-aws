@@ -3,6 +3,8 @@
 import argparse
 import math
 import os
+import sys
+import traceback
 
 import numpy as np
 import yaml
@@ -74,19 +76,9 @@ def validate_config(config: dict) -> None:
         )
 
 
-def main():
-    args = parse_args()
-    with open(args.config) as f:
-        config = yaml.safe_load(f)
-    validate_config(config)
-
-    # Launch headless
-    sim_app = SimulationApp({
-        "headless": True,
-        "width": config.get("render_width", 640),
-        "height": config.get("render_height", 480),
-    })
-
+def run(sim_app, config, args):
+    """Body of a single simulation run. Raises on any failure so main() can
+    report it correctly (PR #17 F002). Must NOT swallow exceptions."""
     # Import after SimulationApp init (Isaac Sim 6.0 namespace)
     from isaacsim.core.api import World
     from isaacsim.core.utils.stage import add_reference_to_stage
@@ -284,8 +276,45 @@ def main():
         }, f)
 
     print(f"Results saved to {args.output_dir}")
-    sim_app.close()
-    print("Done.")
+
+
+def main():
+    args = parse_args()
+    with open(args.config) as f:
+        config = yaml.safe_load(f)
+    validate_config(config)
+
+    # Launch headless
+    sim_app = SimulationApp({
+        "headless": True,
+        "width": config.get("render_width", 640),
+        "height": config.get("render_height", 480),
+    })
+
+    # PR #17 F002: Isaac Sim 6.0's atexit hook turns an uncaught exception into
+    # exit code 0, so a crashed run would otherwise be reported SUCCEEDED. Run the
+    # body under try/except, close the app with the REAL exit code, and write a
+    # _SUCCESS marker only on a clean finish. The entrypoint treats a missing
+    # marker as failure.
+    rc = 1
+    try:
+        os.makedirs(args.output_dir, exist_ok=True)
+        run(sim_app, config, args)
+        with open(os.path.join(args.output_dir, "_SUCCESS"), "w") as f:
+            f.write("ok\n")
+        rc = 0
+    except Exception:
+        traceback.print_exc()
+        rc = 1
+    finally:
+        try:
+            sim_app.close(exit_code=rc)
+        except TypeError:
+            # Older SimulationApp.close signatures take no exit_code.
+            sim_app.close()
+
+    print("Done." if rc == 0 else "Failed.")
+    sys.exit(rc)
 
 
 if __name__ == "__main__":
