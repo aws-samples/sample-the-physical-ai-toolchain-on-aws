@@ -174,7 +174,7 @@ resource "aws_s3_bucket_policy" "sim" {
 
 resource "aws_ecr_repository" "isaac_sim" {
   count                = var.enable_batch ? 1 : 0
-  name                 = "isaac-sim-batch"
+  name                 = "${var.project_name}/isaac-sim-batch"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = true
 
