@@ -455,6 +455,9 @@ resource "aws_batch_job_definition" "sim" {
 
     environment = [
       { name = "S3_BUCKET", value = aws_s3_bucket.sim[0].bucket },
+      # Image URI the job actually runs, recorded into metadata.yaml for
+      # provenance so a result can be traced back to its exact image (F024).
+      { name = "IMAGE_URI", value = "${aws_ecr_repository.isaac_sim[0].repository_url}:${var.batch_image_tag}" },
     ]
 
     logConfiguration = {

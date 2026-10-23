@@ -356,6 +356,13 @@ def run(sim_app, config, args):
             "capture_failures": capture_failures,
             "measured_read_failures": measured_read_failures,
             "status": status,
+            # Job provenance so a result set traces back to the exact job,
+            # attempt, image, and config that produced it (PR #17 F024).
+            "job_id": os.environ.get("AWS_BATCH_JOB_ID"),
+            "job_array_index": os.environ.get("AWS_BATCH_JOB_ARRAY_INDEX"),
+            "job_attempt": os.environ.get("AWS_BATCH_JOB_ATTEMPT"),
+            "image_uri": os.environ.get("IMAGE_URI"),
+            "config_source": os.environ.get("CONFIG_SOURCE"),
         }, f)
 
     print(f"Results saved to {args.output_dir} (status={status})")
