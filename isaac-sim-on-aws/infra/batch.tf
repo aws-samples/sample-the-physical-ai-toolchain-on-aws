@@ -197,11 +197,16 @@ resource "aws_ecr_lifecycle_policy" "isaac_sim" {
   policy = jsonencode({
     rules = [{
       rulePriority = 1
-      description  = "Keep only the 5 most recent images"
+      # Expire UNTAGGED images only (PR #17 F052). The repo is IMMUTABLE and the
+      # job definition pins a specific tag; a "tagStatus = any, keep 5" rule could
+      # expire that pinned release tag and break rollback. Untagged layers are the
+      # churn worth reclaiming.
+      description = "Expire untagged images after 14 days"
       selection = {
-        tagStatus   = "any"
-        countType   = "imageCountMoreThan"
-        countNumber = 5
+        tagStatus   = "untagged"
+        countType   = "sinceImagePushed"
+        countUnit   = "days"
+        countNumber = 14
       }
       action = { type = "expire" }
     }]
