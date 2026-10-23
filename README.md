@@ -37,7 +37,7 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 | [**Isaac Lab**](isaac-lab-on-aws/) | [NVIDIA Isaac Lab](https://developer.nvidia.com/isaac/lab) RL training (4096 parallel envs) on SageMaker + Batch | `isaac-lab-on-aws/infra/` | [README](isaac-lab-on-aws/) | Available |
 | [**Isaac GR00T**](isaac-gr00t-on-aws/) | Fine-tune [NVIDIA GR00T](https://developer.nvidia.com/isaac/gr00t) N1.6 VLA model on SageMaker + Batch | `isaac-gr00t-on-aws/infra/` | [README](isaac-gr00t-on-aws/) | Available |
 | [**DreamZero**](dreamzero-on-aws/) | Fine-tune [NVIDIA DreamZero](https://github.com/dreamzero0/dreamzero), a 14B World Action Model, with LoRA on SageMaker; automatic merge to servable weights | CDK — [standalone repo](https://github.com/aws-samples/sample-dreamzero-finetuning-on-sagemaker) | [README](dreamzero-on-aws/) | Available |
-| [**Isaac Sim**](isaac-sim-on-aws/) | [NVIDIA Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/index.html) GPU workstation for physics simulation | `isaac-sim-on-aws/infra/` | [README](isaac-sim-on-aws/) | Available |
+| [**Isaac Sim**](isaac-sim-on-aws/) | [NVIDIA Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/index.html) GPU workstation for physics simulation, plus an optional AWS Batch mode for parallel headless runs that scale to zero | `isaac-sim-on-aws/infra/` | [README](isaac-sim-on-aws/) | Available |
 | [**OSMO**](osmo-on-aws/) | [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) 6.3 orchestration on EKS - control plane, compute, GPU scheduling | `osmo-on-aws/001-iac/` | [README](osmo-on-aws/) | Available |
 | [**Strands Agents**](strands-agents-on-aws/) | Natural-language robot orchestration with [Strands Agents](https://strandsagents.com) SDK + [strands-robots](https://github.com/strands-labs/robots) (MuJoCo sim by default, real hardware opt-in); Amazon Bedrock AgentCore hosted runtime planned | (control plane) | [README](strands-agents-on-aws/) | Available |
 | [**Isaac Lab Arena Evaluation**](isaac-lab-arena-on-aws/) | GR00T closed-loop evaluation, checkpoint integrity validation, and gated SageMaker registration | `isaac-lab-arena-on-aws/infra/` | [README](isaac-lab-arena-on-aws/) | Preview — see [validation status](isaac-lab-arena-on-aws/README.md#accepted-reference-runs) |
@@ -150,6 +150,7 @@ The example uses a **UR3 arm** (a popular collaborative robot in the industry) w
 | Cosmos 3 Predict | ~$37/hr | p5.48xlarge (Capacity Block) |
 | Cosmos Transfer 2.5 | ~$8/hr | g6e.12xlarge (Spot) |
 | Isaac Sim workstation | ~$1.86/hr | g6e.4xlarge (stop when idle) |
+| Isaac Sim Batch | ~$36.50/mo standing (NAT) + ~$0.98-2.24/hr per GPU job | `enable_batch`; NAT bills while deployed, GPU scales to zero between runs |
 | Isaac Lab RL training | ~$10-30 | ml.g5.xlarge for 2-4 hrs |
 | OSMO (full deployment) | ~$5/hr | EKS + RDS + ElastiCache |
 
