@@ -17,8 +17,24 @@ if ! [[ "${JOB_INDEX}" =~ ^[0-9]+$ ]]; then
     echo "ERROR: JOB_INDEX is not a valid integer: ${JOB_INDEX}" >&2
     exit 1
 fi
-RUN_ID="run-$(date -u +%Y%m%d-%H%M%S)-${JOB_INDEX}"
-RESULT_DIR="/tmp/results/${RUN_ID}"
+
+# Results are keyed by the Batch job id, not a wall-clock second (PR #17 F024).
+# Two runs that start in the same second previously shared a RUN_ID and
+# interleaved/overwrote each other's results. An array child's id is
+# "<arrayJobId>:<index>"; strip the ":index" so a sweep groups under one prefix.
+JOB_ID="${AWS_BATCH_JOB_ID:-local}"
+JOB_ID_BASE="${JOB_ID%%:*}"
+if ! [[ "${JOB_ID_BASE}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "ERROR: unexpected AWS_BATCH_JOB_ID: ${JOB_ID}" >&2
+    exit 1
+fi
+
+IS_ARRAY=0
+[ -n "${AWS_BATCH_JOB_ARRAY_INDEX:-}" ] && IS_ARRAY=1
+
+RUN_ID="${JOB_ID_BASE}/${JOB_INDEX}"
+RESULT_DIR="/tmp/results/${JOB_ID_BASE}-${JOB_INDEX}"
+S3_RESULT_PREFIX="results/${JOB_ID_BASE}/${JOB_INDEX}"
 START_TIME=$(date +%s)
 
 echo "=== Isaac Sim Batch Job ==="
@@ -34,16 +50,29 @@ aws cloudwatch put-metric-data \
 
 mkdir -p "${RESULT_DIR}"
 
-# Download config (job-specific or default). If neither can be fetched, fail the
-# run explicitly rather than running the simulation with no config.
+# Select the config EXPLICITLY (PR #17 F010). No silent fall-through to a stale
+# default: a single job uses default.yaml by design; an array child uses its
+# per-sweep config. The chosen source is echoed and a fetch failure fails the run.
+#   CONFIG_KEY     - exact key override (takes precedence)
+#   CONFIG_PREFIX  - per-sweep prefix for array children (config_<index>.yaml)
+if [ -n "${CONFIG_KEY:-}" ]; then
+    CONFIG_SRC="s3://${S3_BUCKET}/${CONFIG_KEY}"
+elif [ "${IS_ARRAY}" -eq 1 ] && [ -n "${CONFIG_PREFIX:-}" ]; then
+    CONFIG_SRC="s3://${S3_BUCKET}/${CONFIG_PREFIX%/}/config_${JOB_INDEX}.yaml"
+elif [ "${IS_ARRAY}" -eq 1 ]; then
+    CONFIG_SRC="s3://${S3_BUCKET}/configs/config_${JOB_INDEX}.yaml"
+else
+    CONFIG_SRC="s3://${S3_BUCKET}/configs/default.yaml"
+fi
+echo "Config source: ${CONFIG_SRC}"
+export CONFIG_SOURCE="${CONFIG_SRC}"
+
 CONFIG_RC=0
-aws s3 cp "s3://${S3_BUCKET}/configs/config_${JOB_INDEX}.yaml" /tmp/config.yaml 2>/dev/null \
-    || aws s3 cp "s3://${S3_BUCKET}/configs/default.yaml" /tmp/config.yaml \
-    || CONFIG_RC=$?
+aws s3 cp "${CONFIG_SRC}" /tmp/config.yaml || CONFIG_RC=$?
 
 EXIT_CODE=0
 if [ "${CONFIG_RC}" -ne 0 ]; then
-    echo "ERROR: could not fetch config_${JOB_INDEX}.yaml or default.yaml (rc=${CONFIG_RC})" >&2
+    echo "ERROR: could not fetch config ${CONFIG_SRC} (rc=${CONFIG_RC})" >&2
     EXIT_CODE=${CONFIG_RC}
 else
     # Run simulation using Isaac Sim's Python launcher.
@@ -64,7 +93,7 @@ fi
 
 # Always attempt to upload whatever results/logs exist (partial results aid triage).
 UPLOAD_RC=0
-aws s3 cp "${RESULT_DIR}/" "s3://${S3_BUCKET}/results/${RUN_ID}/" --recursive || UPLOAD_RC=$?
+aws s3 cp "${RESULT_DIR}/" "s3://${S3_BUCKET}/${S3_RESULT_PREFIX}/" --recursive || UPLOAD_RC=$?
 if [ "${UPLOAD_RC}" -ne 0 ]; then
     echo "ERROR: results upload failed (rc=${UPLOAD_RC})" >&2
     # A run whose results never reached S3 is a failure, not a success.
