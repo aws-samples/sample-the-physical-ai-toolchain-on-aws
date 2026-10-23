@@ -18,17 +18,36 @@ def parse_args():
     return p.parse_args()
 
 
+# Franka Panda (Emika) arm joint limits in radians, per the asset spec. Several
+# joints are asymmetric and do NOT straddle zero (j4 and j6 especially), so a
+# trajectory centered on 0 drives them out of range. See PR #17 F046.
+FRANKA_JOINT_LIMITS = [
+    (-2.8973, 2.8973),   # j1
+    (-1.7628, 1.7628),   # j2
+    (-2.8973, 2.8973),   # j3
+    (-3.0718, -0.0698),  # j4 (never reaches 0)
+    (-2.8973, 2.8973),   # j5
+    (-0.0175, 3.7525),   # j6 (never goes much below 0)
+    (-2.8973, 2.8973),   # j7
+]
+# Neutral "ready" pose, within limits for every joint.
+FRANKA_READY_POSE = [0.0, -math.pi / 4, 0.0, -3 * math.pi / 4, 0.0, math.pi / 2, math.pi / 4]
+
+
 def compute_trajectory(step: int, config: dict, num_dof: int = 9) -> list:
-    """Sinusoidal joint trajectory for demonstration. Clamped to safe range."""
+    """Sinusoidal demo trajectory about the Franka ready pose, clamped to the
+    asset joint limits (PR #17 F046). Centering on 0 (the previous behavior)
+    drove joints 4 and 6 past their limits; centering on the ready pose and
+    clamping keeps every commanded target physically valid."""
     # Trajectory advances at the render-step rate (one render step per loop iteration)
     t = step / config["render_hz"]
     num_arm_joints = 7
-    # Franka Panda joint limits are approximately +/- 2.8 rad.
-    # Keep amplitude conservative (0.3 rad) to avoid PhysX instability.
-    arm_targets = [
-        0.3 * math.sin(2 * math.pi * 0.2 * t + i * math.pi / 3)
-        for i in range(num_arm_joints)
-    ]
+    arm_targets = []
+    for i in range(num_arm_joints):
+        delta = 0.3 * math.sin(2 * math.pi * 0.2 * t + i * math.pi / 3)
+        q = FRANKA_READY_POSE[i] + delta
+        lo, hi = FRANKA_JOINT_LIMITS[i]
+        arm_targets.append(max(lo, min(hi, q)))  # clamp to the joint limit
     # Pad with gripper joints (0.04 = open position for Franka fingers)
     gripper_targets = [0.04] * (num_dof - num_arm_joints)
     return arm_targets + gripper_targets
@@ -184,7 +203,9 @@ def run(sim_app, config, args):
     os.makedirs(args.output_dir, exist_ok=True)
 
     observations = []
-    joint_states = []
+    measured_states = []
+    commanded_states = []
+    measured_read_failures = 0
     num_steps = config["num_steps"]
     capture_interval = config.get("capture_interval", 10)
     actuation_failures = 0
@@ -235,15 +256,23 @@ def run(sim_app, config, args):
         # Step physics + render
         world.step(render=(camera is not None))
 
-        # Record joint state (commanded targets; measured-state fix tracked as F003)
-        if articulation:
-            try:
-                joint_pos = articulation.get_joint_positions()
-                joint_states.append(joint_pos.tolist() if joint_pos is not None else targets)
-            except Exception:
-                joint_states.append(targets)
-        else:
-            joint_states.append(targets)
+        # Record commanded targets AND measured joint state separately (PR #17 F003).
+        # The measured state lives on the Robot/SingleArticulation, NOT on the
+        # ArticulationController - reading it off the controller always raised
+        # AttributeError, which the old bare-except swallowed, silently writing the
+        # commanded input as if it were measured. On a read failure we record NaN
+        # and count it rather than masquerading the command as the measurement.
+        commanded_states.append(list(targets))
+        try:
+            measured = robot_obj.get_joint_positions()
+            if measured is None:
+                raise RuntimeError("get_joint_positions returned None")
+            measured_states.append(np.asarray(measured, dtype=float).tolist())
+        except Exception as e:
+            measured_read_failures += 1
+            if measured_read_failures == 1:
+                print(f"Warning: measured joint read failed (step {step}): {e}")
+            measured_states.append([float("nan")] * num_dof)
 
         # Capture sensor data at intervals
         if camera and step % capture_interval == 0:
@@ -267,14 +296,16 @@ def run(sim_app, config, args):
 
     # Decide the run outcome from REAL state before writing anything (F012).
     camera_required_no_frames = require_camera and camera is not None and not observations
+    all_measured_failed = measured_read_failures >= num_steps
     will_fail = (
         actuation_failures > 0
         or (require_camera and capture_failures > 0)
         or camera_required_no_frames
+        or all_measured_failed
     )
     if will_fail:
         status = "failed"
-    elif actuation_failures or capture_failures:
+    elif actuation_failures or capture_failures or measured_read_failures:
         status = "degraded"
     else:
         status = "ok"
@@ -294,11 +325,21 @@ def run(sim_app, config, args):
         )
         print(f"Saved {len(observations)} sensor observations")
 
+    # joint_trajectory.csv now carries BOTH the measured state and the commanded
+    # targets, in clearly labeled columns, so tracking error and clamping are
+    # visible (PR #17 F003).
+    measured_arr = np.array(measured_states, dtype=float)
+    commanded_arr = np.array(commanded_states, dtype=float)
+    combined = np.hstack([measured_arr, commanded_arr])
+    header = ",".join(
+        [f"measured_joint_{i}" for i in range(measured_arr.shape[1])]
+        + [f"cmd_joint_{i}" for i in range(commanded_arr.shape[1])]
+    )
     np.savetxt(
         os.path.join(args.output_dir, "joint_trajectory.csv"),
-        np.array(joint_states),
+        combined,
         delimiter=",",
-        header=",".join(f"joint_{i}" for i in range(len(joint_states[0]))),
+        header=header,
     )
 
     # Metadata reflects the REAL run state, not hard-coded values (F012).
@@ -313,6 +354,7 @@ def run(sim_app, config, args):
             "articulation_enabled": articulation is not None,
             "actuation_failures": actuation_failures,
             "capture_failures": capture_failures,
+            "measured_read_failures": measured_read_failures,
             "status": status,
         }, f)
 
@@ -323,6 +365,7 @@ def run(sim_app, config, args):
         raise RuntimeError(
             f"run failed: actuation_failures={actuation_failures}, "
             f"capture_failures={capture_failures}, "
+            f"measured_read_failures={measured_read_failures}, "
             f"camera_required_no_frames={camera_required_no_frames}"
         )
 
