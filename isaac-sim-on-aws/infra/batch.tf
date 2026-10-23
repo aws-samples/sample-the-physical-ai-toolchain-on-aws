@@ -600,9 +600,30 @@ output "job_queue" {
   value       = var.enable_batch ? aws_batch_job_queue.sim[0].name : null
 }
 
+output "job_definition" {
+  description = "AWS Batch job definition name"
+  value       = var.enable_batch ? aws_batch_job_definition.sim[0].name : null
+}
+
+output "compute_environment" {
+  description = "AWS Batch compute environment name"
+  value       = var.enable_batch ? aws_batch_compute_environment.ondemand[0].name : null
+}
+
+output "log_group" {
+  description = "CloudWatch log group for Batch job logs"
+  value       = var.enable_batch ? aws_cloudwatch_log_group.sim[0].name : null
+}
+
+output "alerts_topic_arn" {
+  description = "SNS topic ARN for job-failure alerts"
+  value       = var.enable_batch ? aws_sns_topic.alerts[0].arn : null
+}
+
 output "dashboard_url" {
   description = "CloudWatch dashboard URL"
-  value       = var.enable_batch ? "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/Isaac-Sim" : null
+  # Derived from the dashboard resource name rather than a re-typed literal (PR #17 F054).
+  value = var.enable_batch ? "https://${var.aws_region}.console.aws.amazon.com/cloudwatch/home?region=${var.aws_region}#dashboards/dashboard/${aws_cloudwatch_dashboard.isaac_sim[0].dashboard_name}" : null
 }
 
 # =============================================================================

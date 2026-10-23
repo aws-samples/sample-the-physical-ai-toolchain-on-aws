@@ -3,34 +3,36 @@
 
 Usage:
     python submit_array_job.py <size> [--config-prefix configs/<sweep-id>]
+                                      [--job-queue Q] [--job-definition D]
                                       [--no-watch] [--timeout SECONDS]
 
-Default: submit and watch until all children reach a terminal state, printing
-the per-state breakdown. Pass --no-watch to submit and print only the job id.
-
---config-prefix binds this submission to a specific sweep's configs (PR #17
-F011). Each child reads <config-prefix>/config_<arrayIndex>.yaml. Omit it only
-for the legacy configs/config_<index>.yaml layout.
+Queue and job-definition default to ISAAC_SIM_JOB_QUEUE / ISAAC_SIM_JOB_DEF
+(set from `terraform output`), with per-invocation overrides (PR #17 F063).
+size must be 2..64 - AWS Batch rejects an array size of 1 (F047). On failure the
+children's statusReason is summarized (F051). --config-prefix binds the run to a
+sweep's configs (F011).
 """
 
 import argparse
+import os
 import sys
 import time
 
 import boto3
 
-QUEUE = "IsaacSim-SimQueue"
-JOB_DEF = "IsaacSim-SimJob"
-# Guardrail: reject oversized array submissions before they scale out GPU EC2.
-# Overridable by the operator, but a sane default ceiling prevents a typo or a
-# compromised credential from launching a runaway (cost/DoS) array job.
+DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "IsaacSim-SimQueue")
+DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "IsaacSim-SimJob")
+# Guardrail: AWS Batch array jobs require size >= 2; cap the top end so a typo or
+# a compromised credential cannot launch a runaway (cost/DoS) array.
+MIN_ARRAY_SIZE = 2
 MAX_ARRAY_SIZE = 64
 STATES = ["SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING",
           "SUCCEEDED", "FAILED"]
 
 
 def watch(batch, job_id: str, size: int, timeout: int, interval: int = 15):
-    """Poll an array job until all children finish; print the state breakdown."""
+    """Poll an array job until all children finish; print the state breakdown.
+    timeout <= 0 watches indefinitely (F051)."""
     waited = 0
     while True:
         job = batch.describe_jobs(jobs=[job_id])["jobs"][0]
@@ -41,32 +43,54 @@ def watch(batch, job_id: str, size: int, timeout: int, interval: int = 15):
         succeeded, failed = summary.get("SUCCEEDED", 0), summary.get("FAILED", 0)
         if succeeded + failed >= size:
             return succeeded, failed
-        if waited >= timeout:
-            print(f"  timed out after {timeout}s")
+        if timeout > 0 and waited >= timeout:
+            print(f"  still running after {timeout}s; stopping watch (jobs continue)")
             return succeeded, failed
         time.sleep(interval)
         waited += interval
 
 
+def _failed_child_reasons(batch, job_id: str, size: int, limit: int = 5):
+    """Return statusReason for up to `limit` failed children (F051)."""
+    reasons = []
+    for idx in range(size):
+        try:
+            child = batch.describe_jobs(jobs=[f"{job_id}:{idx}"])["jobs"]
+            if child and child[0].get("status") == "FAILED":
+                r = child[0].get("statusReason", "") or \
+                    (child[0].get("container", {}) or {}).get("reason", "")
+                reasons.append(f"[{idx}] {r or '(no reason)'}")
+        except Exception:
+            continue
+        if len(reasons) >= limit:
+            break
+    return reasons
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("size", type=int, help="number of array children")
+    parser.add_argument("size", type=int, help="number of array children (2..64)")
     parser.add_argument("--config-prefix", default=None,
                         help="S3 prefix of this sweep's configs (configs/<sweep-id>)")
+    parser.add_argument("--job-queue", default=DEFAULT_QUEUE,
+                        help=f"Batch job queue (default: {DEFAULT_QUEUE})")
+    parser.add_argument("--job-definition", default=DEFAULT_JOB_DEF,
+                        help=f"Batch job definition (default: {DEFAULT_JOB_DEF})")
     parser.add_argument("--no-watch", action="store_true",
                         help="submit and print the job id only")
-    parser.add_argument("--timeout", type=int, default=1800,
-                        help="max seconds to watch (default 1800)")
+    parser.add_argument("--timeout", type=int, default=0,
+                        help="max seconds to watch; <=0 watches to completion (default 0)")
     args = parser.parse_args()
 
-    if args.size < 1 or args.size > MAX_ARRAY_SIZE:
-        print(f"size must be between 1 and {MAX_ARRAY_SIZE}", file=sys.stderr)
+    if args.size < MIN_ARRAY_SIZE or args.size > MAX_ARRAY_SIZE:
+        print(f"size must be between {MIN_ARRAY_SIZE} and {MAX_ARRAY_SIZE} "
+              f"(AWS Batch rejects array size 1)", file=sys.stderr)
         sys.exit(1)
 
     submit_kwargs = dict(
         jobName="isaac-sim-array",
-        jobQueue=QUEUE,
-        jobDefinition=JOB_DEF,
+        jobQueue=args.job_queue,
+        jobDefinition=args.job_definition,
         arrayProperties={"size": args.size},
     )
     if args.config_prefix:
@@ -90,6 +114,8 @@ def main():
     else:
         print(f"Array finished with {failed} failed / {succeeded} succeeded.",
               file=sys.stderr)
+        for r in _failed_child_reasons(batch, job_id, args.size):
+            print(f"  {r}", file=sys.stderr)
         sys.exit(1)
 
 
