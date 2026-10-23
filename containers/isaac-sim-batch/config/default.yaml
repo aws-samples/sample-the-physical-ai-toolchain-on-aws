@@ -1,10 +1,6 @@
 # Simulation configuration
 physics_hz: 240
 render_hz: 60
-solver: "TGS"
-position_iterations: 16
-velocity_iterations: 1
-gravity: [0.0, 0.0, -9.81]
 
 # Environment (path relative to Isaac Sim asset root)
 environment_usd: "/Isaac/Environments/Simple_Room/simple_room.usd"

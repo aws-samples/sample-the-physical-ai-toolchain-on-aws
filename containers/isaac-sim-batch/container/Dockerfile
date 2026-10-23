@@ -15,10 +15,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends unzip curl && \
     rm -rf /tmp/aws /tmp/awscliv2.zip && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install pinned Python dependencies into Isaac Sim's Python
-RUN /isaac-sim/python.sh -m pip install --no-cache-dir \
-    pyyaml==6.0.2 \
-    numpy==1.26.4
+# Do NOT pip-install into Isaac Sim's Python. The base image already bundles the
+# numpy (v2.x) and PyYAML the runner needs, and the previous `numpy==1.26.4`
+# downgrade was unsupported by Isaac Sim 6.0 and violated opencv's numpy>=2
+# constraint (PR #17 F013). Assert the bundled versions instead so the build
+# fails loudly if the base image ever changes them.
+RUN /isaac-sim/python.sh -c "import numpy, yaml; assert numpy.__version__.startswith('2.'), 'expected numpy 2.x, got ' + numpy.__version__"
 
 # Create non-root user and grant access to Isaac Sim runtime
 RUN useradd -m -s /bin/bash simuser && \
