@@ -66,6 +66,11 @@ def validate_config(config: dict) -> None:
     _num("num_joints", 1, 64)
     _num("capture_interval", 1, 1_000_000)
 
+    # require_camera (default true): when true a camera failure fails the run;
+    # set false for an intentional physics-only run (PR #17 F012).
+    if "require_camera" in config and not isinstance(config["require_camera"], bool):
+        raise ValueError("config['require_camera'] must be a boolean")
+
     env = config.get("environment_usd", "/Isaac/Environments/Simple_Room/simple_room.usd")
     if not isinstance(env, str):
         raise ValueError("config['environment_usd'] must be a string")
@@ -78,12 +83,16 @@ def validate_config(config: dict) -> None:
 
 def run(sim_app, config, args):
     """Body of a single simulation run. Raises on any failure so main() can
-    report it correctly (PR #17 F002). Must NOT swallow exceptions."""
+    report it correctly (PR #17 F002/F012). Required components (robot,
+    articulation) fail the run; the camera is required unless require_camera
+    is explicitly false. Must NOT swallow failures of required components."""
     # Import after SimulationApp init (Isaac Sim 6.0 namespace)
     from isaacsim.core.api import World
     from isaacsim.core.utils.stage import add_reference_to_stage
     from isaacsim.storage.native import get_assets_root_path
     from pxr import UsdGeom, Gf
+
+    require_camera = bool(config.get("require_camera", True))
 
     assets_root = get_assets_root_path()
 
@@ -119,7 +128,7 @@ def run(sim_app, config, args):
         camera_prim_path=camera_path,
     )
 
-    # Setup camera sensor
+    # Setup camera sensor. Required unless require_camera is false (F012).
     camera = None
     try:
         from isaacsim.sensors.camera import Camera
@@ -130,39 +139,47 @@ def run(sim_app, config, args):
         )
         print("Camera sensor configured (fixed viewpoint)")
     except Exception as e:
-        print(f"Warning: Camera setup failed: {e}")
+        if require_camera:
+            raise RuntimeError(
+                f"Camera setup failed and require_camera=true: {e}"
+            ) from e
+        print(f"Warning: camera setup failed; continuing physics-only (require_camera=false): {e}")
 
-    # Add robot to scene BEFORE world.reset() so physics initializes it
-    robot_obj = None
-    ArticulationAction = None
+    # Add robot to scene BEFORE world.reset() so physics initializes it.
+    # The robot is a REQUIRED component - a failure here fails the run (F012).
+    from isaacsim.core.api.robots import Robot
     try:
-        from isaacsim.core.api.robots import Robot
-        try:
-            from isaacsim.core.api.controllers import ArticulationAction
-        except ImportError:
-            from isaacsim.core.api.controllers.articulation_controller import ArticulationAction
+        from isaacsim.core.api.controllers import ArticulationAction
+    except ImportError:
+        from isaacsim.core.api.controllers.articulation_controller import ArticulationAction
+    try:
         robot_obj = world.scene.add(Robot(prim_path="/World/Robot", name="franka"))
     except Exception as e:
-        print(f"Warning: Robot scene setup failed: {e}")
+        raise RuntimeError(f"Robot scene setup failed: {e}") from e
 
     # Reset world (initializes physics for all prims including robot)
     world.reset()
 
     if camera:
-        camera.initialize()
-
-    # Get articulation controller AFTER reset (now initialized)
-    articulation = None
-    num_dof = config.get("num_joints", 7)
-    if robot_obj:
         try:
-            robot_obj.initialize()
-            articulation = robot_obj.get_articulation_controller()
-            num_dof = robot_obj.num_dof
-            print(f"Robot articulation ready: {num_dof} DOF")
+            camera.initialize()
         except Exception as e:
-            print(f"Warning: Articulation setup failed: {e}")
-            print("Running without joint control (physics only)")
+            if require_camera:
+                raise RuntimeError(
+                    f"Camera initialize failed and require_camera=true: {e}"
+                ) from e
+            print(f"Warning: camera initialize failed; disabling camera: {e}")
+            camera = None
+
+    # Get articulation controller AFTER reset (REQUIRED component, F012).
+    num_dof = config.get("num_joints", 7)
+    try:
+        robot_obj.initialize()
+        articulation = robot_obj.get_articulation_controller()
+        num_dof = robot_obj.num_dof
+        print(f"Robot articulation ready: {num_dof} DOF")
+    except Exception as e:
+        raise RuntimeError(f"Articulation setup failed: {e}") from e
 
     os.makedirs(args.output_dir, exist_ok=True)
 
@@ -170,6 +187,8 @@ def run(sim_app, config, args):
     joint_states = []
     num_steps = config["num_steps"]
     capture_interval = config.get("capture_interval", 10)
+    actuation_failures = 0
+    capture_failures = 0
 
     print(f"Running {num_steps} steps at {config['physics_hz']} Hz...")
 
@@ -190,8 +209,12 @@ def run(sim_app, config, args):
                 break
         if camera_ready:
             print(f"Camera ready after warm-up (producing {rgb.shape} frames)")
+        elif require_camera:
+            raise RuntimeError(
+                "Camera produced no data after warm-up and require_camera=true"
+            )
         else:
-            print("Warning: Camera not producing data after warm-up. Disabling captures.")
+            print("Warning: camera not producing data after warm-up; disabling captures.")
             camera = None
 
     # Simulation loop
@@ -199,22 +222,20 @@ def run(sim_app, config, args):
         # Compute and apply joint targets
         targets = compute_trajectory(step, config, num_dof)
 
-        if articulation:
-            try:
-                action = ArticulationAction(
-                    joint_positions=np.array(targets)
-                )
-                articulation.apply_action(action)
-            except Exception as e:
-                if step == 0:
-                    print(f"Warning: Joint control failed: {e}")
-                    print("Continuing without joint actuation")
-                    articulation = None
+        try:
+            action = ArticulationAction(
+                joint_positions=np.array(targets)
+            )
+            articulation.apply_action(action)
+        except Exception as e:
+            actuation_failures += 1
+            if actuation_failures == 1:
+                print(f"Warning: joint control failed (step {step}): {e}")
 
         # Step physics + render
         world.step(render=(camera is not None))
 
-        # Record actual joint state
+        # Record joint state (commanded targets; measured-state fix tracked as F003)
         if articulation:
             try:
                 joint_pos = articulation.get_joint_positions()
@@ -235,13 +256,28 @@ def run(sim_app, config, args):
                     }
                     observations.append(obs)
             except Exception as e:
-                if step == 0:
-                    print(f"Warning: Sensor capture failed: {e}")
+                capture_failures += 1
+                if capture_failures == 1:
+                    print(f"Warning: sensor capture failed (step {step}): {e}")
 
         if step % 100 == 0:
             print(f"  Step {step}/{num_steps}")
 
     print(f"  Step {num_steps}/{num_steps} - Complete")
+
+    # Decide the run outcome from REAL state before writing anything (F012).
+    camera_required_no_frames = require_camera and camera is not None and not observations
+    will_fail = (
+        actuation_failures > 0
+        or (require_camera and capture_failures > 0)
+        or camera_required_no_frames
+    )
+    if will_fail:
+        status = "failed"
+    elif actuation_failures or capture_failures:
+        status = "degraded"
+    else:
+        status = "ok"
 
     # Save outputs.
     # Store plain numeric arrays (not Python objects) so the reader can load
@@ -265,17 +301,30 @@ def run(sim_app, config, args):
         header=",".join(f"joint_{i}" for i in range(len(joint_states[0]))),
     )
 
+    # Metadata reflects the REAL run state, not hard-coded values (F012).
     with open(os.path.join(args.output_dir, "metadata.yaml"), "w") as f:
         yaml.dump({
             "config": config,
             "num_steps": num_steps,
             "observations_captured": len(observations),
-            "robot_loaded": True,
+            "robot_ready": True,
             "camera_enabled": camera is not None,
+            "require_camera": require_camera,
             "articulation_enabled": articulation is not None,
+            "actuation_failures": actuation_failures,
+            "capture_failures": capture_failures,
+            "status": status,
         }, f)
 
-    print(f"Results saved to {args.output_dir}")
+    print(f"Results saved to {args.output_dir} (status={status})")
+
+    # Fail closed AFTER metadata is written, so a failed run still records state.
+    if will_fail:
+        raise RuntimeError(
+            f"run failed: actuation_failures={actuation_failures}, "
+            f"capture_failures={capture_failures}, "
+            f"camera_required_no_frames={camera_required_no_frames}"
+        )
 
 
 def main():
