@@ -138,6 +138,25 @@ resource "aws_iam_role_policy" "codebuild" {
         Effect   = "Allow"
         Action   = ["secretsmanager:GetSecretValue"]
         Resource = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/ngc-api-key*"]
+      },
+      {
+        # The project is NO_SOURCE and is started with an S3 source override that
+        # points at a packaged source.zip under codebuild-source/ in this
+        # component's own bucket (PR #17 F005 build flow). CodeBuild fetches that
+        # archive under this role - scoped to that one prefix, not the whole bucket.
+        Sid      = "ReadBuildSourceArchive"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:GetObjectVersion"]
+        Resource = ["${aws_s3_bucket.sim[0].arn}/codebuild-source/*"]
+      },
+      {
+        Sid      = "ListBuildSourceBucket"
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketLocation", "s3:ListBucket"]
+        Resource = [aws_s3_bucket.sim[0].arn]
+        Condition = {
+          StringLike = { "s3:prefix" = ["codebuild-source/*"] }
+        }
       }
     ]
   })
