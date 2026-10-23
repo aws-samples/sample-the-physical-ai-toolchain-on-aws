@@ -14,26 +14,26 @@ tear down.
 ## Architecture
 
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│ Foundation (separate Terraform root)                                        │
-│   Shared VPC · private subnets · published to SSM (/physical-ai/vpc-id, …)  │
-└─────────────────────────────┬───────────────────────────────────────────────┘
-                              │ read via SSM (or pass batch_vpc_id/subnets)
-                              ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│ isaac-sim-on-aws/infra  (enable_batch = true, enable_workstation = false)   │
-│   CodeBuild ─build─► ECR (physical-ai/isaac-sim-batch, IMMUTABLE)           │
-│   Batch compute env (G-family, min_vcpus 0) · job queue · job definition    │
-│   S3 bucket (configs/ + results/ + codebuild-source/)                       │
-│   CloudWatch dashboard + alarm + SNS · EventBridge: Batch FAILED ─► SNS     │
-└─────────────────────────────┬───────────────────────────────────────────────┘
-                              │ submit
-                              ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│ GPU instances in the Foundation PRIVATE subnets, egress via the NAT         │
-│   NVIDIA Isaac Sim 6.0 container (NGC base) · headless physics + render      │
-│   config from s3://…/configs/…  →  results to s3://…/results/<job-id>/…      │
-└───────────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Foundation (separate Terraform root)                                       │
+│   Shared VPC · private subnets · published to SSM (/physical-ai/vpc-id, …) │
+└──────────────────────────────────────┬─────────────────────────────────────┘
+                                       │ read via SSM (or pass batch_vpc_id/subnets)
+                                       ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ isaac-sim-on-aws/infra  (enable_batch = true, enable_workstation = false)  │
+│   CodeBuild ─build─► ECR (physical-ai/isaac-sim-batch, IMMUTABLE)          │
+│   Batch compute env (G-family, min_vcpus 0) · job queue · job definition   │
+│   S3 bucket (configs/ + results/ + codebuild-source/)                      │
+│   CloudWatch dashboard + alarm + SNS · EventBridge: Batch FAILED ─► SNS    │
+└──────────────────────────────────────┬─────────────────────────────────────┘
+                                       │ submit
+                                       ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│ GPU instances in the Foundation PRIVATE subnets, egress via the NAT        │
+│   NVIDIA Isaac Sim 6.0 container (NGC base) · headless physics + render    │
+│   config from s3://…/configs/…  →  results to s3://…/results/<job-id>/…    │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 Network posture: GPU instances run in the Foundation **private** subnets with **no
@@ -208,22 +208,3 @@ NAT while the stack is deployed, plus ~$0.98–$2.24/hr per GPU job. `terraform 
 
 See the [Teardown section of the component README](README.md#teardown). Download results
 first — `terraform destroy` permanently deletes the bucket and ECR images.
-
----
-
-## Validation Status
-
-<!-- F036: fill in after a real end-to-end run on GPU. -->
-
-| Step | Status | Notes |
-|------|--------|-------|
-| Foundation deployed | UNVALIDATED | region |
-| NGC secret stored | UNVALIDATED | |
-| `terraform apply` (enable_batch=true, enable_workstation=false) | UNVALIDATED | resources created |
-| CodeBuild image build + push | UNVALIDATED | image tag + digest |
-| Single job → SUCCEEDED, results in S3 | UNVALIDATED | |
-| Array job (sweep) → all children SUCCEEDED | UNVALIDATED | |
-| Deliberately failing job → JobFailed metric + alarm + EventBridge alert | UNVALIDATED | proves the failure path |
-| `terraform destroy` | UNVALIDATED | |
-
-Until this table is filled from a real run, treat the Batch stack as UNVALIDATED.
