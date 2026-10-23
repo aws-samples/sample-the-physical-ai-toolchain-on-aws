@@ -2,10 +2,13 @@
 """Submit a single simulation job to AWS Batch and watch it to completion.
 
 Usage:
-    python scripts/submit_job.py [name] [--no-watch] [--timeout SECONDS]
+    python submit_job.py [name] [--config-key configs/.../config.yaml]
+                                [--no-watch] [--timeout SECONDS]
 
-Default: submit and watch to a terminal state, printing the status
-progression. Pass --no-watch to submit and print only the job id.
+Default: submit and watch to a terminal state, printing the status progression.
+Pass --no-watch to submit and print only the job id. --config-key overrides the
+config this single job reads; without it the job uses configs/default.yaml
+(PR #17 F010/F011).
 """
 
 import argparse
@@ -46,18 +49,26 @@ def watch(batch, job_id: str, timeout: int, interval: int = 15) -> str:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("name", nargs="?", default="isaac-sim-single")
+    parser.add_argument("--config-key", default=None,
+                        help="exact S3 key of the config to run (default: configs/default.yaml)")
     parser.add_argument("--no-watch", action="store_true",
                         help="submit and print the job id only")
     parser.add_argument("--timeout", type=int, default=1800,
                         help="max seconds to watch (default 1800)")
     args = parser.parse_args()
 
-    batch = boto3.client("batch")
-    resp = batch.submit_job(
+    submit_kwargs = dict(
         jobName=validate_job_name(args.name),
         jobQueue=QUEUE,
         jobDefinition=JOB_DEF,
     )
+    if args.config_key:
+        submit_kwargs["containerOverrides"] = {
+            "environment": [{"name": "CONFIG_KEY", "value": args.config_key}]
+        }
+
+    batch = boto3.client("batch")
+    resp = batch.submit_job(**submit_kwargs)
     job_id = resp["jobId"]
 
     if args.no_watch:
@@ -67,7 +78,7 @@ def main():
     print(f"Submitted: {job_id}")
     status = watch(batch, job_id, args.timeout)
     if status == "SUCCEEDED":
-        print("Job SUCCEEDED. Results in the bucket under results/<run-id>/.")
+        print("Job SUCCEEDED. Results in the bucket under results/<job-id>/.")
     else:
         print(f"Job {status}.", file=sys.stderr)
         sys.exit(1)

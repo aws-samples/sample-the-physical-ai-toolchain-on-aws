@@ -2,10 +2,15 @@
 """Submit a parallel array job to AWS Batch and watch all children to completion.
 
 Usage:
-    python scripts/submit_array_job.py <size> [--no-watch] [--timeout SECONDS]
+    python submit_array_job.py <size> [--config-prefix configs/<sweep-id>]
+                                      [--no-watch] [--timeout SECONDS]
 
 Default: submit and watch until all children reach a terminal state, printing
 the per-state breakdown. Pass --no-watch to submit and print only the job id.
+
+--config-prefix binds this submission to a specific sweep's configs (PR #17
+F011). Each child reads <config-prefix>/config_<arrayIndex>.yaml. Omit it only
+for the legacy configs/config_<index>.yaml layout.
 """
 
 import argparse
@@ -46,6 +51,8 @@ def watch(batch, job_id: str, size: int, timeout: int, interval: int = 15):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("size", type=int, help="number of array children")
+    parser.add_argument("--config-prefix", default=None,
+                        help="S3 prefix of this sweep's configs (configs/<sweep-id>)")
     parser.add_argument("--no-watch", action="store_true",
                         help="submit and print the job id only")
     parser.add_argument("--timeout", type=int, default=1800,
@@ -56,13 +63,19 @@ def main():
         print(f"size must be between 1 and {MAX_ARRAY_SIZE}", file=sys.stderr)
         sys.exit(1)
 
-    batch = boto3.client("batch")
-    resp = batch.submit_job(
+    submit_kwargs = dict(
         jobName="isaac-sim-array",
         jobQueue=QUEUE,
         jobDefinition=JOB_DEF,
         arrayProperties={"size": args.size},
     )
+    if args.config_prefix:
+        submit_kwargs["containerOverrides"] = {
+            "environment": [{"name": "CONFIG_PREFIX", "value": args.config_prefix}]
+        }
+
+    batch = boto3.client("batch")
+    resp = batch.submit_job(**submit_kwargs)
     job_id = resp["jobId"]
 
     if args.no_watch:
@@ -73,7 +86,7 @@ def main():
     succeeded, failed = watch(batch, job_id, args.size, args.timeout)
     if failed == 0 and succeeded >= args.size:
         print(f"Array SUCCEEDED: all {args.size} children complete. "
-              f"Results in the bucket under results/.")
+              f"Results in the bucket under results/<job-id>/.")
     else:
         print(f"Array finished with {failed} failed / {succeeded} succeeded.",
               file=sys.stderr)
