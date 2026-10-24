@@ -412,7 +412,7 @@ resource "aws_batch_compute_environment" "ondemand" {
 
 resource "aws_batch_job_queue" "sim" {
   count    = var.enable_batch ? 1 : 0
-  name     = "IsaacSim-SimQueue"
+  name     = "${local.prefix}-isaac-sim-queue"
   state    = "ENABLED"
   priority = 1
 
@@ -431,7 +431,7 @@ resource "aws_batch_job_queue" "sim" {
 
 resource "aws_cloudwatch_log_group" "sim" {
   count             = var.enable_batch ? 1 : 0
-  name              = "/isaac-sim/batch"
+  name              = "/aws/batch/${local.prefix}-isaac-sim"
   retention_in_days = 14
 
   tags = {
@@ -444,7 +444,7 @@ resource "aws_cloudwatch_log_group" "sim" {
 
 resource "aws_batch_job_definition" "sim" {
   count                 = var.enable_batch ? 1 : 0
-  name                  = "IsaacSim-SimJob"
+  name                  = "${local.prefix}-isaac-sim-job-def"
   type                  = "container"
   platform_capabilities = ["EC2"]
 
@@ -497,7 +497,7 @@ resource "aws_batch_job_definition" "sim" {
 
 resource "aws_sns_topic" "alerts" {
   count = var.enable_batch ? 1 : 0
-  name  = "isaac-sim-alerts"
+  name  = "${local.prefix}-isaac-sim-alerts"
 
   tags = {
     Name        = "${local.prefix}-isaac-sim-alerts"
@@ -516,7 +516,7 @@ resource "aws_sns_topic_subscription" "alert_email" {
 
 resource "aws_cloudwatch_dashboard" "isaac_sim" {
   count          = var.enable_batch ? 1 : 0
-  dashboard_name = "Isaac-Sim"
+  dashboard_name = "${local.prefix}-isaac-sim"
 
   dashboard_body = jsonencode({
     widgets = [
@@ -561,7 +561,7 @@ resource "aws_cloudwatch_dashboard" "isaac_sim" {
 
 resource "aws_cloudwatch_metric_alarm" "job_failures" {
   count               = var.enable_batch ? 1 : 0
-  alarm_name          = "IsaacSim-JobFailures"
+  alarm_name          = "${local.prefix}-isaac-sim-job-failures"
   namespace           = "IsaacSim/Jobs"
   metric_name         = "JobFailed"
   statistic           = "Sum"

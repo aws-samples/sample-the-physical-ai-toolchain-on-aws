@@ -22,8 +22,8 @@ import time
 
 import boto3
 
-DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "IsaacSim-SimQueue")
-DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "IsaacSim-SimJob")
+DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "physical-ai-dev-isaac-sim-queue")
+DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "physical-ai-dev-isaac-sim-job-def")
 TERMINAL = {"SUCCEEDED", "FAILED"}
 
 

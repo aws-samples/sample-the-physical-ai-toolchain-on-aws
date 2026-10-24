@@ -20,8 +20,8 @@ import time
 
 import boto3
 
-DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "IsaacSim-SimQueue")
-DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "IsaacSim-SimJob")
+DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "physical-ai-dev-isaac-sim-queue")
+DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "physical-ai-dev-isaac-sim-job-def")
 # Guardrail: AWS Batch array jobs require size >= 2; cap the top end so a typo or
 # a compromised credential cannot launch a runaway (cost/DoS) array.
 MIN_ARRAY_SIZE = 2
