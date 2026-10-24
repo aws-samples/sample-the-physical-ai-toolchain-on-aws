@@ -463,6 +463,7 @@ resource "aws_batch_job_definition" "sim" {
       # Image URI the job actually runs, recorded into metadata.yaml for
       # provenance so a result can be traced back to its exact image (F024).
       { name = "IMAGE_URI", value = "${aws_ecr_repository.isaac_sim[0].repository_url}:${var.batch_image_tag}" },
+      { name = "ENVIRONMENT", value = var.environment },
     ]
 
     logConfiguration = {
@@ -532,9 +533,9 @@ resource "aws_cloudwatch_dashboard" "isaac_sim" {
           view    = "timeSeries"
           stacked = false
           metrics = [
-            ["IsaacSim/Jobs", "JobStarted", { stat = "Sum", period = 300, label = "Started" }],
-            ["IsaacSim/Jobs", "JobSucceeded", { stat = "Sum", period = 300, label = "Succeeded" }],
-            ["IsaacSim/Jobs", "JobFailed", { stat = "Sum", period = 300, label = "Failed" }],
+            ["IsaacSim/Jobs", "JobStarted", "Environment", var.environment, { stat = "Sum", period = 300, label = "Started" }],
+            ["IsaacSim/Jobs", "JobSucceeded", "Environment", var.environment, { stat = "Sum", period = 300, label = "Succeeded" }],
+            ["IsaacSim/Jobs", "JobFailed", "Environment", var.environment, { stat = "Sum", period = 300, label = "Failed" }],
           ]
         }
       },
@@ -550,8 +551,8 @@ resource "aws_cloudwatch_dashboard" "isaac_sim" {
           view    = "timeSeries"
           stacked = false
           metrics = [
-            ["IsaacSim/Jobs", "JobDuration", { stat = "Average", period = 300, label = "Avg Duration" }],
-            ["IsaacSim/Jobs", "JobDuration", { stat = "Maximum", period = 300, label = "Max Duration" }],
+            ["IsaacSim/Jobs", "JobDuration", "Environment", var.environment, { stat = "Average", period = 300, label = "Avg Duration" }],
+            ["IsaacSim/Jobs", "JobDuration", "Environment", var.environment, { stat = "Maximum", period = 300, label = "Max Duration" }],
           ]
         }
       },
@@ -564,6 +565,7 @@ resource "aws_cloudwatch_metric_alarm" "job_failures" {
   alarm_name          = "${local.prefix}-isaac-sim-job-failures"
   namespace           = "IsaacSim/Jobs"
   metric_name         = "JobFailed"
+  dimensions          = { Environment = var.environment }
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1

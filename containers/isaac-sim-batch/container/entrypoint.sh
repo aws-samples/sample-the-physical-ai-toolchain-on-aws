@@ -45,6 +45,7 @@ echo "S3 Bucket: ${S3_BUCKET}"
 aws cloudwatch put-metric-data \
     --namespace "IsaacSim/Jobs" \
     --metric-name "JobStarted" \
+    --dimensions "Environment=${ENVIRONMENT:-unknown}" \
     --value 1 \
     --unit Count 2>/dev/null || true
 
@@ -108,12 +109,14 @@ if [ "${EXIT_CODE}" -eq 0 ]; then
     aws cloudwatch put-metric-data \
         --namespace "IsaacSim/Jobs" \
         --metric-name "JobSucceeded" \
+        --dimensions "Environment=${ENVIRONMENT:-unknown}" \
         --value 1 \
         --unit Count 2>/dev/null || true
 else
     aws cloudwatch put-metric-data \
         --namespace "IsaacSim/Jobs" \
         --metric-name "JobFailed" \
+        --dimensions "Environment=${ENVIRONMENT:-unknown}" \
         --value 1 \
         --unit Count 2>/dev/null || true
 fi
@@ -122,6 +125,7 @@ fi
 aws cloudwatch put-metric-data \
     --namespace "IsaacSim/Jobs" \
     --metric-name "JobDuration" \
+    --dimensions "Environment=${ENVIRONMENT:-unknown}" \
     --value ${DURATION} \
     --unit Seconds 2>/dev/null || true
 
