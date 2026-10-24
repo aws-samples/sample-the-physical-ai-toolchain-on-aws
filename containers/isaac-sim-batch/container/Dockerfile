@@ -24,8 +24,8 @@ RUN /isaac-sim/python.sh -c "import numpy, yaml; assert numpy.__version__.starts
 
 # Create non-root user and grant access to Isaac Sim runtime
 RUN useradd -m -s /bin/bash simuser && \
-    mkdir -p /app /tmp/assets /tmp/results && \
-    chown -R simuser:simuser /app /tmp/assets /tmp/results && \
+    mkdir -p /app /tmp/results && \
+    chown -R simuser:simuser /app /tmp/results && \
     chmod +x /isaac-sim/python.sh && \
     chmod -R o+rX /isaac-sim/ && \
     # Renderer needs write access to shader cache and data directories.

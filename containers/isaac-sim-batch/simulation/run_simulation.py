@@ -122,7 +122,7 @@ def run(sim_app, config, args):
         stage_units_in_meters=1.0,
     )
 
-    # Load NVIDIA bundled environment (includes lighting, floor, materials)
+    # Load the NVIDIA environment layer; assets stream from NVIDIA's public asset host at runtime (via assets_root)
     env_usd = config.get("environment_usd", "/Isaac/Environments/Simple_Room/simple_room.usd")
     env_path = assets_root + env_usd
     add_reference_to_stage(usd_path=env_path, prim_path="/World/Environment")
