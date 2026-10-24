@@ -50,7 +50,7 @@ interface endpoints in this stack.
 | AWS CLI configured | `aws sts get-caller-identity` |
 | Terraform >= 1.5 | `terraform version` |
 | EC2 G-family vCPU quota | Service Quotas: "Running On-Demand G and VT instances" (L-DB2E81BA), default 0 — request an increase |
-| NGC API key | Create at https://org.ngc.nvidia.com/setup/api-key (stored in Step 2) |
+| NGC API key | Create at https://org.ngc.nvidia.com/setup/api-key with **Private Registry** access (required for nvcr.io pulls); stored in Step 2 |
 
 ---
 
@@ -146,14 +146,22 @@ Local fallback (optional, needs Docker): `batch-scripts/push_image.sh <unique-ta
 ```bash
 cd isaac-sim-on-aws/batch-scripts
 export ISAAC_SIM_JOB_QUEUE="$(cd ../infra && terraform output -raw job_queue)"
+export ISAAC_SIM_JOB_DEF="$(cd ../infra && terraform output -raw job_definition)"
 BUCKET="$(cd ../infra && terraform output -raw bucket_name)"
 
-# single job (uses configs/default.yaml)
+# Seed the default config ONCE. The single-job path reads
+# s3://$BUCKET/configs/default.yaml; nothing creates it automatically, so a
+# first run without this fails fast with "config not found".
+aws s3 cp ../../containers/isaac-sim-batch/config/default.yaml \
+  "s3://${BUCKET}/configs/default.yaml" --region us-east-1
+
+# single job (reads configs/default.yaml seeded above)
 python submit_job.py
 
-# a parameter sweep
-python generate_configs.py "${BUCKET}"
-python submit_array_job.py 4 --config-prefix configs/sweep-<id>
+# a parameter sweep: generate_configs uploads configs/<sweep-id>/config_<i>.yaml;
+# submit an array of the SAME size (one 0-indexed child per config)
+python generate_configs.py "${BUCKET}" --sweep-id sweep-demo --num-steps 100 200
+python submit_array_job.py 2 --config-prefix configs/sweep-demo
 ```
 
 ## Step 6 — Monitor and retrieve results
