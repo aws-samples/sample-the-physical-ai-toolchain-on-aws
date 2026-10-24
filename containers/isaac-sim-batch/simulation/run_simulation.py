@@ -99,6 +99,27 @@ def validate_config(config: dict) -> None:
             "(no '..' traversal, no URL scheme)"
         )
 
+    # F018: reject configs whose captured-frame memory cannot fit the Batch job.
+    # Peak is ~3x the raw frame bytes (frame list + np.stack + astype on save), so
+    # keep it under half the job's 30,720 MiB, leaving headroom for Kit/CUDA. The
+    # single-camera default (640x480, ~50 frames) is ~0.1 GiB and passes comfortably.
+    if config.get("require_camera", True):
+        _w = int(config.get("render_width", 640))
+        _h = int(config.get("render_height", 480))
+        _steps = int(config["num_steps"])
+        _interval = int(config.get("capture_interval", 10))
+        _frames = -(-_steps // _interval)  # ceil(steps / interval)
+        _peak = _frames * _w * _h * 3 * 3
+        _budget = int(30720 * 1024 * 1024 * 0.5)
+        if _peak > _budget:
+            raise ValueError(
+                f"capture budget too large: {_frames} frames x {_w}x{_h}x3 "
+                f"~= {_peak // (1024 * 1024)} MiB peak (3x), exceeds the "
+                f"{_budget // (1024 * 1024)} MiB frame budget (half of the 30,720 MiB job). "
+                "Lower render_width/height or num_steps, raise capture_interval, "
+                "or set require_camera=false for a physics-only run."
+            )
+
 
 def run(sim_app, config, args):
     """Body of a single simulation run. Raises on any failure so main() can
