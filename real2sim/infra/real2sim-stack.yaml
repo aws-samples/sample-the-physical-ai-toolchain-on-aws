@@ -47,6 +47,10 @@ Parameters:
     Default: real2sim
     AllowedPattern: "^[a-z0-9-]{1,100}$"
     Description: Monitor display name and subdomain (https://<name>.<region>.deadlinecloud.amazonaws.com).
+  Real2SimRepositoryName:
+    Type: String
+    Default: physical-ai/real2sim
+    Description: ECR repository of the in-repo image (real2sim-on-aws) that this queue may also pull.
   BuildComputeType:
     Type: String
     Default: BUILD_GENERAL1_2XLARGE
@@ -310,7 +314,10 @@ Resources:
               - Sid: EcrPull
                 Effect: Allow
                 Action: [ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
-                Resource: !GetAtt ImageRepository.Arn
+                Resource:
+                  - !GetAtt ImageRepository.Arn
+                  # The in-repo image built by real2sim-on-aws/infra, so this farm can verify it.
+                  - !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Real2SimRepositoryName}"
               - Sid: BedrockClaude
                 Effect: Allow
                 Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]

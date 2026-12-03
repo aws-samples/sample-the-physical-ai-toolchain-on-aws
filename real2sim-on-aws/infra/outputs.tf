@@ -32,3 +32,18 @@ output "codebuild_log_group" {
   description = "CloudWatch log group of the image builds"
   value       = aws_cloudwatch_log_group.codebuild.name
 }
+
+output "farm_id" {
+  description = "Deadline Cloud farm (deadline config set defaults.farm_id)"
+  value       = var.enable_deadline ? awscc_deadline_farm.real2sim[0].farm_id : null
+}
+
+output "queue_id" {
+  description = "Deadline Cloud queue (deadline config set defaults.queue_id)"
+  value       = var.enable_deadline ? awscc_deadline_queue.real2sim[0].queue_id : null
+}
+
+output "fleet_id" {
+  description = "Deadline Cloud GPU fleet"
+  value       = var.enable_deadline ? awscc_deadline_fleet.gpu[0].fleet_id : null
+}

@@ -64,3 +64,58 @@ variable "github_branch" {
   type        = string
   default     = "main"
 }
+
+# =============================================================================
+# DEADLINE CLOUD
+# =============================================================================
+
+variable "enable_deadline" {
+  description = "Create the Deadline Cloud farm, queue, GPU fleet and queue environment (deadline.tf)"
+  type        = bool
+  default     = true
+}
+
+variable "fleet_max_workers" {
+  description = <<-EOT
+    Maximum GPU workers. Deadline Cloud checks three of its own quotas against
+    max_workers x the per-worker maximums: OnDemand G instance GPUs (L-5D6BA491, 1 per worker),
+    OnDemand vCPUs (L-3ED8FD3C, 32 per worker) and gp3 storage (L-711C7611, root volume per
+    worker). New accounts have 0 GPUs, 50 vCPUs and 1 TiB: request increases first, or use 1.
+  EOT
+  type        = number
+  default     = 4
+}
+
+variable "fleet_accelerators" {
+  description = "GPUs the fleet may use. The image is built for compute capability 8.6 (A10G) and 8.9 (L4, L40S)."
+  type        = list(string)
+  default     = ["a10g", "l4", "l40s"]
+}
+
+variable "fleet_gpu_runtime" {
+  description = "NVIDIA driver runtime. Isaac Sim 5.1 crashes at startup on the 595 drivers that `latest` gives."
+  type        = string
+  default     = "grid:r580"
+}
+
+variable "fleet_root_volume_gib" {
+  description = "Worker root volume. The image is about 100 GB unpacked."
+  type        = number
+  default     = 500
+}
+
+variable "hf_secret_name" {
+  description = <<-EOT
+    Secrets Manager secret the queue role may read: a JSON object of environment variables such
+    as {"HF_TOKEN": "hf_..."} for the gated SAM 3 and FLUX.1 Kontext weights. Terraform doesn't
+    create it; jobs pass it with -p SecretId=<name>.
+  EOT
+  type        = string
+  default     = "real2sim/hf-token"
+}
+
+variable "bedrock_model_ids" {
+  description = "Bedrock inference profiles (and their foundation models) the queue role may invoke"
+  type        = list(string)
+  default     = ["us.anthropic.claude-opus-5-5", "us.anthropic.claude-sonnet-5-5"]
+}

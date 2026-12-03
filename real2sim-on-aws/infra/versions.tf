@@ -6,8 +6,12 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 5.0"
     }
-    # The Deadline Cloud farm, queue and fleet (phase 2) use the Cloud Control provider's
-    # awscc_deadline_* resources.
+    # The Deadline Cloud farm, queue, fleet and queue environment use the Cloud Control
+    # provider's awscc_deadline_* resources.
+    awscc = {
+      source  = "hashicorp/awscc"
+      version = ">= 1.30.0"
+    }
   }
 }
 
@@ -21,4 +25,8 @@ provider "aws" {
       Component   = "real2sim"
     }
   }
+}
+
+provider "awscc" {
+  region = var.aws_region
 }
