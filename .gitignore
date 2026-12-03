@@ -75,3 +75,7 @@ notebooks/lab4/.env
 
 # SageMaker local credentials, caches and execution evidence (runner is in scripts/local/).
 local-dev/
+
+# Real2Sim job outputs downloaded by the Deadline CLI (reconstructions, reports, images)
+real2sim/*/output/
+real2sim-on-aws/**/output/

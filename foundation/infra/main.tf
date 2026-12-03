@@ -329,6 +329,19 @@ resource "aws_ssm_parameter" "isaac_lab_arena_ecr" {
   value = aws_ecr_repository.isaac_lab_arena.repository_url
 }
 
+# Real2Sim (SimFoundry video -> USD assets, run on AWS Deadline Cloud). See real2sim-on-aws/.
+resource "aws_ecr_repository" "real2sim" {
+  name                 = "${var.project_name}/real2sim"
+  image_tag_mutability = "MUTABLE"
+  image_scanning_configuration { scan_on_push = true }
+}
+
+resource "aws_ssm_parameter" "real2sim_ecr" {
+  name  = "/${var.project_name}/ecr/real2sim"
+  type  = "String"
+  value = aws_ecr_repository.real2sim.repository_url
+}
+
 resource "aws_ecr_repository" "cosmos_transfer" {
   name                 = "${var.project_name}/cosmos-transfer"
   image_tag_mutability = "MUTABLE"

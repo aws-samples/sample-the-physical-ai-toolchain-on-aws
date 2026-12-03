@@ -1,0 +1,462 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Real2Sim Foundry on AWS Deadline Cloud: a private ECR repository, a CodeBuild project that builds
+  the three SimFoundry images from aws-deadline/deadline-cloud-samples PR #347, a job attachments
+  bucket, and a Deadline Cloud farm, queue and GPU service-managed fleet with the Docker add-on.
+  The queue environment is added by deploy.sh, because its template is too large for a parameter.
+
+Parameters:
+  FarmName:
+    Type: String
+    Default: real2sim-farm
+  QueueName:
+    Type: String
+    Default: real2sim-queue
+  FleetName:
+    Type: String
+    Default: real2sim-gpu-fleet
+  RepositoryName:
+    Type: String
+    Default: simfoundry
+  MaxWorkerCount:
+    Type: Number
+    Default: 4
+    MinValue: 0
+  HfSecretName:
+    Type: String
+    Default: real2sim/hf-token
+    Description: >-
+      Secrets Manager secret the queue role may read. Its value must be a JSON object of
+      environment variables, for example {"HF_TOKEN":"hf_..."}. The stack doesn't create it.
+  SamplesCommit:
+    Type: String
+    Default: 23724d0bc37ef675bbbefaec72bc9ac34b99f221
+    Description: Commit of aws-deadline/deadline-cloud-samples (PR #347 head) to build from.
+  SimFoundryTag:
+    Type: String
+    Default: 9e34ebe-rocky10
+    Description: Base image tag. The bedrock and pick images get -bedrock and -pick suffixes.
+  IdentityCenterInstanceArn:
+    Type: String
+    Default: ""
+    Description: >-
+      IAM Identity Center instance for the Deadline Cloud monitor, for example
+      arn:aws:sso:::instance/ssoins-0123456789abcdef. Leave empty to skip the monitor.
+  MonitorName:
+    Type: String
+    Default: real2sim
+    AllowedPattern: "^[a-z0-9-]{1,100}$"
+    Description: Monitor display name and subdomain (https://<name>.<region>.deadlinecloud.amazonaws.com).
+  BuildComputeType:
+    Type: String
+    Default: BUILD_GENERAL1_2XLARGE
+    AllowedValues: [BUILD_GENERAL1_2XLARGE]
+    Description: >-
+      The base image is 103 GB unpacked and needs about 250 GB of Docker storage. Only the
+      2XLARGE type (72 vCPU, 145 GB memory, 824 GB disk) has room for it.
+
+Conditions:
+  HasMonitor: !Not [!Equals [!Ref IdentityCenterInstanceArn, ""]]
+
+Resources:
+
+  # ---------------------------------------------------------------- storage
+
+  JobAttachmentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+      Tags:
+        - {Key: project, Value: real2sim}
+
+  JobAttachmentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref JobAttachmentsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt JobAttachmentsBucket.Arn
+              - !Sub "${JobAttachmentsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: !Ref RepositoryName
+      ImageTagMutability: MUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Expire untagged images after 7 days",
+            "selection":{"tagStatus":"untagged","countType":"sinceImagePushed","countUnit":"days","countNumber":7},
+            "action":{"type":"expire"}}]}
+      Tags:
+        - {Key: project, Value: real2sim}
+
+  # ---------------------------------------------------------------- CodeBuild
+
+  BuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/codebuild/${AWS::StackName}-images"
+      RetentionInDays: 30
+
+  BuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: codebuild.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: BuildAndPush
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${BuildLogGroup.Arn}:*"
+              - Sid: EcrAuth
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: EcrPushPull
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:DescribeImages
+                Resource: !GetAtt ImageRepository.Arn
+
+  ImageBuild:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "${AWS::StackName}-images"
+      Description: Builds simfoundry base, -bedrock and -pick images from deadline-cloud-samples PR 347
+      ServiceRole: !GetAtt BuildRole.Arn
+      TimeoutInMinutes: 480
+      QueuedTimeoutInMinutes: 60
+      Artifacts: {Type: NO_ARTIFACTS}
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Ref BuildLogGroup
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: !Ref BuildComputeType
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - {Name: REGISTRY, Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"}
+          - {Name: REPO, Value: !Ref RepositoryName}
+          - {Name: SAMPLES_COMMIT, Value: !Ref SamplesCommit}
+          - {Name: SIMFOUNDRY_TAG, Value: !Ref SimFoundryTag}
+          # Which images to build, in order. To rebuild only the layers on top, start a build with
+          # IMAGES="bedrock pick": the base is then pulled from ECR instead of rebuilt.
+          - {Name: IMAGES, Value: "base bedrock pick"}
+          # Parallel compile jobs for the base image (the PR default is 4). 2XLARGE has 72 vCPUs.
+          - {Name: MAX_JOBS, Value: "16"}
+      Source:
+        Type: NO_SOURCE
+        BuildSpec: |
+          version: 0.2
+          env:
+            shell: bash
+          phases:
+            pre_build:
+              commands:
+                - df -h / /var/lib/docker 2>/dev/null || df -h
+                - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+                - git clone --filter=blob:none https://github.com/aws-deadline/deadline-cloud-samples.git "$CODEBUILD_SRC_DIR/samples"
+                - cd "$CODEBUILD_SRC_DIR/samples" && git fetch origin pull/347/head && git checkout --detach "$SAMPLES_COMMIT" && git log -1 --format='%H %s'
+            build:
+              commands:
+                - |
+                  set -euo pipefail
+                  cd "$CODEBUILD_SRC_DIR/samples/containers/simfoundry"
+                  T="$SIMFOUNDRY_TAG"
+                  push() {  # push one tag, retrying: the layers are tens of GB
+                    docker tag "$REPO:$1" "$REGISTRY/$REPO:$1"
+                    for i in 1 2 3; do docker push "$REGISTRY/$REPO:$1" && return 0; echo "push failed ($i), retrying"; sleep 30; done
+                    return 1
+                  }
+                  ensure() {  # make sure a parent image is local, pulling it from ECR if this build skipped it
+                    docker image inspect "$REPO:$1" >/dev/null 2>&1 && return 0
+                    docker pull "$REGISTRY/$REPO:$1" && docker tag "$REGISTRY/$REPO:$1" "$REPO:$1"
+                  }
+                  for image in $IMAGES; do
+                    echo "=== $image $(date -u +%FT%TZ)"
+                    case "$image" in
+                      base)
+                        docker build --platform linux/amd64 --build-arg MAX_JOBS="$MAX_JOBS" -t "$REPO:$T" simfoundry-rocky10
+                        push "$T" ;;
+                      bedrock)
+                        ensure "$T"
+                        docker build --platform linux/amd64 --build-arg BASE="$REPO:$T" -t "$REPO:$T-bedrock" full_pipeline
+                        push "$T-bedrock" ;;
+                      pick)
+                        ensure "$T-bedrock"
+                        docker build --platform linux/amd64 --build-arg BASE="$REPO:$T-bedrock" -t "$REPO:$T-pick" pick_place_sweep
+                        push "$T-pick" ;;
+                      *) echo "unknown image $image"; exit 1 ;;
+                    esac
+                    df -h / | tail -1
+                  done
+            post_build:
+              commands:
+                - docker images "$REPO"
+      Tags:
+        - {Key: project, Value: real2sim}
+
+  # ---------------------------------------------------------------- Deadline Cloud
+
+  Farm:
+    Type: AWS::Deadline::Farm
+    Properties:
+      DisplayName: !Ref FarmName
+      Description: Real2Sim Foundry test farm (SimFoundry on Deadline Cloud)
+
+  QueueRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - !Sub "deadline.${AWS::URLSuffix}"
+                - !Sub "credentials.deadline.${AWS::URLSuffix}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !GetAtt Farm.Arn
+      Policies:
+        - PolicyName: Real2SimQueue
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: JobAttachmentsReadWrite
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:ListBucket, s3:GetBucketLocation]
+                Resource:
+                  - !GetAtt JobAttachmentsBucket.Arn
+                  - !Sub "${JobAttachmentsBucket.Arn}/DeadlineCloud/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: JobLogsReadOnly
+                Effect: Allow
+                Action: logs:GetLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/deadline/${Farm.FarmId}/*"
+              - Sid: DeadlineServiceManagedFleetSoftwareAccess
+                Effect: Allow
+                Action: [s3:GetObject, s3:ListBucket]
+                Resource: "*"
+                Condition:
+                  ArnLike:
+                    s3:DataAccessPointArn: "arn:aws:s3:*:*:accesspoint/deadline-software-*"
+                  StringEquals:
+                    s3:AccessPointNetworkOrigin: VPC
+              - Sid: EcrAuth
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: EcrPull
+                Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: !GetAtt ImageRepository.Arn
+              - Sid: BedrockClaude
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-opus-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-sonnet-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.claude-opus-5-5"
+                  - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.claude-sonnet-5-5"
+              - Sid: HfTokenSecret
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${HfSecretName}-*"
+
+  Queue:
+    Type: AWS::Deadline::Queue
+    Properties:
+      DisplayName: !Ref QueueName
+      Description: Real2Sim jobs. Every task runs in the container passed as DockerImage.
+      FarmId: !GetAtt Farm.FarmId
+      RoleArn: !GetAtt QueueRole.Arn
+      JobAttachmentSettings:
+        S3BucketName: !Ref JobAttachmentsBucket
+        RootPrefix: DeadlineCloud
+
+  FleetRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: !Sub "credentials.deadline.${AWS::URLSuffix}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !GetAtt Farm.Arn
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSDeadlineCloud-FleetWorker"
+      Policies:
+        - PolicyName: FleetWorkerLogs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: logs:CreateLogStream
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*:/aws/deadline/${Farm.FarmId}/*"
+                Condition:
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia:
+                      - !Sub "deadline.${AWS::URLSuffix}"
+              - Effect: Allow
+                Action: [logs:PutLogEvents, logs:GetLogEvents]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:*:/aws/deadline/${Farm.FarmId}/*"
+
+  # The tested configuration from the PR's image README, with memory raised to 128 GiB: the
+  # full_pipeline and pick_place_sweep steps ask for 120,000 MiB. With 16-32 vCPUs this selects
+  # gr6.4xlarge (L4), g6.8xlarge (L4) or g5.8xlarge (A10G).
+  Fleet:
+    Type: AWS::Deadline::Fleet
+    Properties:
+      DisplayName: !Ref FleetName
+      Description: Linux GPU fleet (A10G or L4, grid:r580 driver, Docker add-on)
+      FarmId: !GetAtt Farm.FarmId
+      RoleArn: !GetAtt FleetRole.Arn
+      MinWorkerCount: 0
+      MaxWorkerCount: !Ref MaxWorkerCount
+      Configuration:
+        ServiceManagedEc2:
+          InstanceCapabilities:
+            OsFamily: LINUX
+            CpuArchitectureType: x86_64
+            VCpuCount: {Min: 16, Max: 32}
+            MemoryMiB: {Min: 122880, Max: 131072}
+            RootEbsVolume: {SizeGiB: 500, Iops: 6000, ThroughputMiB: 500}
+            AcceleratorCapabilities:
+              Count: {Min: 1, Max: 1}
+              Selections:
+                - {Name: a10g, Runtime: "grid:r580"}
+                - {Name: l4, Runtime: "grid:r580"}
+            SoftwareAddOns:
+              - Name: docker
+          InstanceMarketOptions:
+            Type: on-demand
+
+  QueueFleetAssociation:
+    Type: AWS::Deadline::QueueFleetAssociation
+    Properties:
+      FarmId: !GetAtt Farm.FarmId
+      QueueId: !GetAtt Queue.QueueId
+      FleetId: !GetAtt Fleet.FleetId
+
+  # ---------------------------------------------------------------- monitor
+
+  # Every user who signs in to the monitor gets these credentials; what they can see is then
+  # limited by their farm, queue and fleet memberships (deploy.sh adds one as farm Owner).
+  MonitorRole:
+    Type: AWS::IAM::Role
+    Condition: HasMonitor
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: !Sub "credentials.deadline.${AWS::URLSuffix}"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSDeadlineCloud-UserAccessFarms"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSDeadlineCloud-UserAccessFleets"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSDeadlineCloud-UserAccessJobs"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AWSDeadlineCloud-UserAccessQueues"
+
+  Monitor:
+    Type: AWS::Deadline::Monitor
+    Condition: HasMonitor
+    Properties:
+      DisplayName: !Ref MonitorName
+      Subdomain: !Ref MonitorName
+      IdentityCenterInstanceArn: !Ref IdentityCenterInstanceArn
+      RoleArn: !GetAtt MonitorRole.Arn
+      Tags:
+        - {Key: project, Value: real2sim}
+
+Outputs:
+  MonitorUrl:
+    Condition: HasMonitor
+    Value: !GetAtt Monitor.Url
+  FarmId:
+    Value: !GetAtt Farm.FarmId
+  QueueId:
+    Value: !GetAtt Queue.QueueId
+  FleetId:
+    Value: !GetAtt Fleet.FleetId
+  JobAttachmentsBucket:
+    Value: !Ref JobAttachmentsBucket
+  Registry:
+    Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"
+  RepositoryUri:
+    Value: !GetAtt ImageRepository.RepositoryUri
+  BuildProject:
+    Value: !Ref ImageBuild
+  BuildLogGroup:
+    Value: !Ref BuildLogGroup

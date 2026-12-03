@@ -1,0 +1,70 @@
+Hooks that route SimFoundry's text Gemini calls to Claude on Amazon Bedrock, swap SAM 3 for
+Claude-grounded SAM 2.1 when SIMFOUNDRY_SEGMENTER=sam2-bedrock, and add SIMFOUNDRY_FLUX_OFFLOAD.
+Applies to NVlabs/SimFoundry 9e34ebefcd020583fbb755a8b57268dce78eca26 with `git apply`. The modules
+it imports, simfoundry/models/bedrock.py and sam2_grounded.py, are copied from ../simfoundry_ext/.
+Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+
+diff --git a/simfoundry/models/sam_v3.py b/simfoundry/models/sam_v3.py
+index b9670d2..b0a656b 100644
+--- a/simfoundry/models/sam_v3.py
++++ b/simfoundry/models/sam_v3.py
+@@ -457,3 +457,11 @@ class SAM3(torch.nn.Module):
+         updated_masks = [mask & keep_mask for mask, keep_mask in zip(masks, keep_masks)]
+ 
+         return updated_masks
++
++
++# SIMFOUNDRY_SEGMENTER=sam2-bedrock swaps in SAM 2.1 grounded by Claude. It extends sam_v3_gmask's
++# wrapper, which has a superset of this module's helpers.
++from simfoundry.models.sam2_grounded import segmenter_swapped  # noqa: E402
++
++if segmenter_swapped():
++    from simfoundry.models.sam_v3_gmask import SAM3  # noqa: E402,F811
+diff --git a/simfoundry/models/sam_v3_gmask.py b/simfoundry/models/sam_v3_gmask.py
+index a749dfe..8d5966b 100644
+--- a/simfoundry/models/sam_v3_gmask.py
++++ b/simfoundry/models/sam_v3_gmask.py
+@@ -475,3 +475,11 @@ class SAM3(torch.nn.Module):
+         updated_masks = [mask & keep_mask for mask, keep_mask in zip(masks, keep_masks)]
+ 
+         return updated_masks
++
++
++# SIMFOUNDRY_SEGMENTER=sam2-bedrock swaps in SAM 2.1 grounded by Claude, for when the gated SAM 3
++# weights aren't available.
++from simfoundry.models.sam2_grounded import make_sam2_grounded, segmenter_swapped  # noqa: E402
++
++if segmenter_swapped():
++    SAM3 = make_sam2_grounded(SAM3)  # noqa: F811
+diff --git a/simfoundry/models/vlm.py b/simfoundry/models/vlm.py
+index 1d4c082..d79770a 100644
+--- a/simfoundry/models/vlm.py
++++ b/simfoundry/models/vlm.py
+@@ -695,6 +695,12 @@ class Gemini(VLM_API):
+             None or list of google.genai.types.GenerateContentResponse: Stream of responses generated from Gemini
+         """
+         image_paths = [] if image_paths is None else [image_paths] if isinstance(image_paths, (str, os.PathLike)) else list(image_paths)
++        from simfoundry.models import bedrock
++        if bedrock.bedrock_enabled():
++            return bedrock.call_for_gemini(
++                self.model, self.VERSIONS[self.model]["modalities"], prompt, image_paths,
++                temperature, n_retries, print_results,
++            )
+         cache = RemoteModelCache.from_env()
+         cache_request = {
+             "prompt": prompt,
+@@ -1153,7 +1159,13 @@ class FLUX1(VLM_API):
+             )
+         self.pipeline = pipeline_cls.from_pretrained(self.MODEL_IDS[model], torch_dtype=dtype)
+         if enable_cpu_offload:
+-            self.pipeline.enable_model_cpu_offload()
++            # Model offload keeps a whole component on the GPU, and Kontext's 12B transformer is
++            # 24 GB in bf16. SIMFOUNDRY_FLUX_OFFLOAD=sequential offloads layer by layer, slower,
++            # so it fits on a 24 GB GPU.
++            if os.environ.get("SIMFOUNDRY_FLUX_OFFLOAD", "model").strip().lower() == "sequential":
++                self.pipeline.enable_sequential_cpu_offload()
++            else:
++                self.pipeline.enable_model_cpu_offload()
+         self.device = device
+         # self.pipeline.to(device=self.device)
+ 

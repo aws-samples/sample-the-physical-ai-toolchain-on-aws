@@ -1,0 +1,50 @@
+version: 0.2
+
+# Builds the Real2Sim container (containers/real2sim/Dockerfile, target `app`) in CodeBuild and
+# pushes it to ECR. The source is this repo, uploaded to S3 as a zip (see
+# real2sim-on-aws/deadline-real2sim-guide.md); the build clones only upstream SimFoundry.
+#
+# Needs BUILD_GENERAL1_2XLARGE (72 vCPU, 145 GB memory, 824 GB disk): the base stage is 103 GB
+# unpacked and needs about 250 GB of Docker storage. A full build takes about 2 h 15 min.
+#
+# Env vars (set by real2sim-on-aws/infra):
+#   ECR_REPO_URI        full ECR repository URI (…/physical-ai/real2sim)
+#   AWS_DEFAULT_REGION  build region
+#   IMAGE_TAG           tag to push, e.g. 9e34ebe-r1 (SimFoundry commit + recipe revision)
+#   MAX_JOBS            parallel nvcc jobs for the CUDA extensions (default 16 on 2XLARGE)
+
+env:
+  shell: bash
+  variables:
+    IMAGE_TAG: "9e34ebe-r1"
+    MAX_JOBS: "16"
+
+phases:
+  pre_build:
+    commands:
+      - df -h / /var/lib/docker 2>/dev/null || df -h
+      - REGISTRY=$(echo "$ECR_REPO_URI" | cut -d/ -f1)
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+      - test -f containers/real2sim/Dockerfile || { echo "run from the repo root (source zip of this repo)"; exit 1; }
+  build:
+    commands:
+      - echo "Building real2sim:${IMAGE_TAG} on $(date -u +%FT%TZ)"
+      - >-
+        docker build --platform linux/amd64
+        --target app
+        --build-arg MAX_JOBS="${MAX_JOBS}"
+        --label org.opencontainers.image.source=sample-the-physical-ai-toolchain-on-aws/containers/real2sim
+        --label org.opencontainers.image.version="${IMAGE_TAG}"
+        -t "real2sim:${IMAGE_TAG}"
+        containers/real2sim
+      - docker run --rm "real2sim:${IMAGE_TAG}" cat /real2sim-refs.txt
+  post_build:
+    commands:
+      - |
+        set -euo pipefail
+        docker tag "real2sim:${IMAGE_TAG}" "${ECR_REPO_URI}:${IMAGE_TAG}"
+        # The layers are tens of GB, so retry a failed push.
+        for i in 1 2 3; do docker push "${ECR_REPO_URI}:${IMAGE_TAG}" && break; echo "push failed ($i), retrying"; sleep 30; done
+        aws ecr describe-images --repository-name "${ECR_REPO_URI#*/}" --image-ids imageTag="${IMAGE_TAG}" \
+          --query 'imageDetails[0].[imageDigest,imageSizeInBytes]' --output text
+        echo "Done. Image: ${ECR_REPO_URI}:${IMAGE_TAG}"

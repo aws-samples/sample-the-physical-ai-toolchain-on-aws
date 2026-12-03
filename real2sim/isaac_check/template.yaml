@@ -1,0 +1,103 @@
+specificationVersion: 'jobtemplate-2023-09'
+name: Real2Sim Isaac check
+description: >-
+  Settle check for a SimFoundry reconstruction in Isaac Sim. Each task composes one USD scene from
+  the per-object USDs SimFoundry wrote (s13_usd) at their settled poses (s14_og), places the G1 in
+  front of the objects, drops one target object, and runs the astra-scene settle check
+  (astra_scene_to_isaac.py): the target must come to rest on the floor with a gap and slide under 1 cm.
+parameterDefinitions:
+  # Read by the queue's DockerContainer environment, which runs every task inside this image.
+  - name: DockerImage
+    type: STRING
+    userInterface:
+      control: LINE_EDIT
+      label: Container Image URI
+  - name: ReconstructedScene
+    type: PATH
+    objectType: DIRECTORY
+    dataFlow: IN
+    description: A scene directory from the full_pipeline job, such as output/fruits.
+  - name: RobotXY
+    type: STRING
+    default: "-0.8,-0.1"
+    description: x,y of the pinned G1, facing +x. Keep it clear of the objects.
+  - name: SettleSeconds
+    type: FLOAT
+    default: 3.0
+  - name: DropHeight
+    type: FLOAT
+    default: 0.03
+    description: >-
+      The target starts this far (m) above its reconstructed pose and must fall and land, which
+      also proves the check reads live physics.
+  - name: AstraScriptDir
+    type: PATH
+    objectType: DIRECTORY
+    dataFlow: IN
+    description: >-
+      Folder holding astra_scene_to_isaac.py, uploaded with the job: this repo's
+      isaac-sim-on-aws/astra-scene. No default, because the Deadline CLI only accepts PATH
+      defaults inside the bundle directory.
+  - name: BundleScriptDir
+    type: PATH
+    objectType: DIRECTORY
+    dataFlow: IN
+    default: scripts
+    description: Folder holding compose_simfoundry_scene.py, uploaded with the job.
+  - name: OutputDir
+    type: PATH
+    objectType: DIRECTORY
+    dataFlow: OUT
+    default: ./output
+steps:
+  - name: IsaacCheck
+    parameterSpace:
+      taskParameterDefinitions:
+        # Object categories in the scene (s13_usd/objects/<category>); these are the Fruits
+        # sample's. An exact category wins over a substring match, so "orange" isn't ambiguous.
+        - name: Target
+          type: STRING
+          range: [yellow_banana, red_apple, orange, yellow_pear, teal_plate, orange_plate]
+    hostRequirements:
+      amounts:
+        - name: amount.worker.gpu
+          min: 1
+        - name: amount.worker.memory
+          min: 60000
+    script:
+      actions:
+        onRun:
+          command: bash
+          args: ['{{Task.File.Run}}']
+          timeout: 2400
+      embeddedFiles:
+        - name: Run
+          type: TEXT
+          data: |
+            set -euo pipefail
+            OUT='{{Param.OutputDir}}/{{Task.Param.Target}}'
+            mkdir -p "$OUT"
+            # 1. Compose scene.usda from the per-object USDs (standard library only).
+            mamba run -n simfoundry python '{{Param.BundleScriptDir}}/compose_simfoundry_scene.py' \
+              --scene-dir '{{Param.ReconstructedScene}}' --out "$OUT" \
+              --target '{{Task.Param.Target}}' | tee "$OUT/compose.log"
+            SCENE=$(sed -n 's/^SCENE_USD=//p' "$OUT/compose.log")
+            PRIM=$(sed -n 's/^TARGET_PRIM=//p' "$OUT/compose.log")
+            # 2. Settle check. Isaac Sim 5.1 is pip-installed in the simfoundry env (no python.sh).
+            #    The objects keep the rigid bodies, masses and colliders SimFoundry gave them.
+            mamba run -n simfoundry python '{{Param.AstraScriptDir}}/astra_scene_to_isaac.py' \
+              --scene "$SCENE" --box-name "$PRIM" --out "$OUT" --headless \
+              --static-prefixes Floor --support-prefixes Floor \
+              --robot-xy='{{Param.RobotXY}}' --settle-seconds='{{Param.SettleSeconds}}' --drop-height='{{Param.DropHeight}}' --rest-check=pose \
+              --camera-eye=1.0,-1.1,0.8 --camera-target=0,-0.1,0.05 2>&1 | tee "$OUT/isaac.log"
+            # Isaac Sim can exit 0 after an error, so the report line decides pass or fail.
+            REPORT=$(grep '^ASTRA_ISAAC_REPORT ' "$OUT/isaac.log" | tail -1 | cut -d' ' -f2-)
+            if [ -z "$REPORT" ]; then
+              echo "openjd_fail: no ASTRA_ISAAC_REPORT line"
+              exit 1
+            fi
+            printf '%s\n' "$REPORT" > "$OUT/report.json"
+            if ! printf '%s' "$REPORT" | grep -q '"ok": true'; then
+              echo "openjd_fail: settle check did not pass for {{Task.Param.Target}}: $REPORT"
+              exit 1
+            fi

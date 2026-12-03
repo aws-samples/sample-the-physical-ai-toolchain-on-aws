@@ -39,6 +39,7 @@ export class FoundationStack extends cdk.Stack {
   public readonly inferenceRepo: ecr.Repository;
   public readonly cosmosRepo: ecr.Repository;
   public readonly cosmos3Repo: ecr.Repository;
+  public readonly real2simRepo: ecr.Repository;
   public readonly sagemakerRole: iam.Role;
 
   constructor(scope: Construct, id: string, props: FoundationStackProps) {
@@ -151,6 +152,16 @@ export class FoundationStack extends cdk.Stack {
     // still maturing). Weights pull from HuggingFace at runtime.
     this.cosmos3Repo = new ecr.Repository(this, 'Cosmos3Repo', {
       repositoryName: `${projectName}/cosmos3`,
+      imageScanOnPush: true,
+      lifecycleRules: [{ maxImageCount: 3 }],
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      emptyOnDelete: true,
+    });
+
+    // Real2Sim (SimFoundry video -> USD assets). Built by real2sim-on-aws/infra's CodeBuild
+    // project from containers/real2sim (about 2 h, about 50 GiB compressed), so no ContainerBuild here.
+    this.real2simRepo = new ecr.Repository(this, 'Real2SimRepo', {
+      repositoryName: `${projectName}/real2sim`,
       imageScanOnPush: true,
       lifecycleRules: [{ maxImageCount: 3 }],
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -423,6 +434,12 @@ export class FoundationStack extends cdk.Stack {
       value: this.cosmos3Repo.repositoryUri,
       description: 'ECR URI for the Cosmos 3 (cosmos-framework) container (built from source)',
       exportName: `${projectName}-${environment}-cosmos3-ecr`,
+    });
+
+    new cdk.CfnOutput(this, 'Real2SimRepoUri', {
+      value: this.real2simRepo.repositoryUri,
+      description: 'ECR URI for the Real2Sim (SimFoundry) container',
+      exportName: `${projectName}-${environment}-real2sim-ecr`,
     });
 
     new cdk.CfnOutput(this, 'CosmosInstanceProfileName', {

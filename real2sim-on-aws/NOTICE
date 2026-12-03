@@ -1,0 +1,18 @@
+real2sim-on-aws and containers/real2sim
+Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+This component builds and runs NVlabs SimFoundry (https://github.com/NVlabs/SimFoundry),
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES, licensed under the Apache License 2.0. The
+image build clones it at commit 9e34ebefcd020583fbb755a8b57268dce78eca26. SimFoundry's installers
+download third-party components and model weights with their own licences, some of them for
+non-commercial or research use only (Hunyuan3D-2.1, FoundationPose, FoundationStereo); see
+SimFoundry's THIRD_PARTY_LICENSES.md. Building the image accepts the NVIDIA Omniverse License
+Agreement and the BEHAVIOR-1K dataset terms. FLUX.1 Kontext dev, downloaded at run time, is
+licensed for non-commercial use.
+
+Parts of containers/real2sim are adapted from aws-deadline/deadline-cloud-samples
+(containers/simfoundry, MIT No Attribution, Copyright Amazon.com, Inc. or its affiliates):
+  - Dockerfile (base stage) and scripts/ (PyPI cut-off proxy, faiss build check, verify)
+  - simfoundry_ext/bedrock.py and simfoundry_ext/sam2_grounded.py (Apache-2.0 headers kept)
+  - patches/simfoundry-hooks.patch
+They are maintained in this repository and nothing is fetched from deadline-cloud-samples.
