@@ -148,6 +148,24 @@ With `use_foundation=false`, empty the bucket and the ECR repository first: Terr
 while they hold objects or images. The `/aws/deadline/<farm-id>/…` log groups that Deadline Cloud creates
 remain; delete them if you don't need the logs.
 
+### Verified results (image `9e34ebe-r1`, us-west-2, 2026-12-04)
+
+The image built by this folder (`physical-ai/real2sim:9e34ebe-r1`, 50.3 GiB, digest `sha256:231f0954…`)
+went through step 6 on NVIDIA L4 workers (driver 580.178.04). Rungs 1–3 passed. In rung 4, every real
+object passed:
+
+| # | Job | Result |
+|---|---|---|
+| 1 | `verify` | ✅ CUDA in all 4 envs, FAISS GPU in 3, Isaac Sim 5.1.0 render fully lit (76,800 of 76,800 pixels), Bedrock backend Claude Opus 5.5 / Sonnet 5.5, usd-core 0.26.8. 17 min including a cold image pull |
+| 2 | `smoke_test` | ✅ 6/6 tasks; 1,185,793 points, median depth 1.0496 m; 5 rollout videos. 23 min |
+| 3 | Fruits → `video_to_sim` → export | ✅ `pipeline_a` and `pipeline_c` exit 0, 1 h 45 min; 7 objects exported, all 21 assets resolve |
+| 4 | Settle check | 6/7: the 6 real objects fell 3 cm and landed on their pose with 0 slide. ❌ `black_square_frame`, an object the reconstruction invented under the teal plate, slid 19.5 cm |
+
+Reconstructions vary between runs, because Claude picks the reference frame and names the objects. This
+run found a `tangerine` where an earlier run found an `orange`, invented the frame, and estimated
+different masses. The settle check is what catches objects like the frame: drop failed objects, or check
+them, before you use a scene.
+
 ---
 
 ## Troubleshooting
