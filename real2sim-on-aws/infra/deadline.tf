@@ -103,6 +103,24 @@ resource "aws_iam_role_policy" "queue" {
   })
 }
 
+# New IAM roles take a few seconds to propagate. Without this wait, Deadline Cloud rejects the
+# queue and fleet with "Could not sts:AssumeRole ... check its trust policy" on a first apply.
+resource "time_sleep" "iam_propagation" {
+  count           = local.deadline_count
+  create_duration = "30s"
+
+  triggers = {
+    queue_role = aws_iam_role.queue[0].arn
+    fleet_role = aws_iam_role.fleet[0].arn
+  }
+
+  depends_on = [
+    aws_iam_role_policy.queue,
+    aws_iam_role_policy.fleet_logs,
+    aws_iam_role_policy_attachment.fleet_worker,
+  ]
+}
+
 resource "awscc_deadline_queue" "real2sim" {
   count        = local.deadline_count
   farm_id      = local.farm_id
@@ -114,6 +132,8 @@ resource "awscc_deadline_queue" "real2sim" {
     s3_bucket_name = local.bucket
     root_prefix    = local.ja_root_prefix
   }
+
+  depends_on = [time_sleep.iam_propagation]
 }
 
 resource "awscc_deadline_queue_environment" "docker_bedrock" {
@@ -205,7 +225,7 @@ resource "awscc_deadline_fleet" "gpu" {
     }
   }
 
-  depends_on = [aws_iam_role_policy_attachment.fleet_worker, aws_iam_role_policy.fleet_logs]
+  depends_on = [time_sleep.iam_propagation]
 }
 
 resource "awscc_deadline_queue_fleet_association" "real2sim" {
