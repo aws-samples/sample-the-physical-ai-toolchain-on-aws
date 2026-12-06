@@ -124,7 +124,11 @@ RUN CONDA_OVERRIDE_CUDA=12.8 MAX_JOBS="${MAX_JOBS}" with-pypi-cutoff "${PYPI_CUT
         --cuda-arch-list "${CUDA_ARCH_LIST}" \
     && mamba clean -afy && rm -rf /root/.cache/pip
 
-RUN CONDA_OVERRIDE_CUDA=12.8 MAX_JOBS="${MAX_JOBS}" with-pypi-cutoff "${PYPI_CUTOFF}" \
+# bpy==4.0, which install_hunyuan.sh pins, is gone from PyPI, and download.blender.org blocks AWS
+# build hosts, so the wheel is staged in wheels/ (see wheels/README.md) and bind-mounted, not copied.
+RUN --mount=type=bind,source=wheels,target=/opt/real2sim-wheels \
+    PIP_FIND_LINKS=/opt/real2sim-wheels \
+    CONDA_OVERRIDE_CUDA=12.8 MAX_JOBS="${MAX_JOBS}" with-pypi-cutoff "${PYPI_CUTOFF}" \
         bash "${SIMFOUNDRY_ROOT}/scripts/installation/install_hunyuan.sh" \
         --project-root "${SIMFOUNDRY_ROOT}" --env-name hunyuan --default \
         --cuda-arch-list "${CUDA_ARCH_LIST}" \

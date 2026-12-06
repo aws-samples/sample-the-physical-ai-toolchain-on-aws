@@ -11,6 +11,8 @@ locals {
 
   # CodeBuild reads the repo source zip from here (see scripts/build_image.sh).
   source_key = "real2sim/codebuild-source/source.zip"
+  # Staged wheels the build can't download from AWS (see containers/real2sim/wheels/README.md).
+  wheels_prefix = "real2sim/wheels/"
 }
 
 # =============================================================================
@@ -127,6 +129,10 @@ resource "aws_codebuild_project" "real2sim" {
       name  = "IMAGE_TAG"
       value = var.image_tag
     }
+    environment_variable {
+      name  = "WHEELS_S3_URI"
+      value = "s3://${local.bucket}/${local.wheels_prefix}"
+    }
   }
 
   # This repo: a zip uploaded by scripts/build_image.sh (S3), or cloned from GitHub (GITHUB).
@@ -175,6 +181,19 @@ resource "aws_iam_role_policy" "codebuild" {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:GetObjectVersion"]
         Resource = ["arn:aws:s3:::${local.bucket}/${local.source_key}"]
+      },
+      {
+        Sid      = "ReadStagedWheels"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["arn:aws:s3:::${local.bucket}/${local.wheels_prefix}*"]
+      },
+      {
+        Sid       = "ListStagedWheels"
+        Effect    = "Allow"
+        Action    = ["s3:ListBucket"]
+        Resource  = ["arn:aws:s3:::${local.bucket}"]
+        Condition = { StringLike = { "s3:prefix" = ["${local.wheels_prefix}*"] } }
       },
       {
         Sid      = "SourceBucketLocation"

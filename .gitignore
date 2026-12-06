@@ -79,3 +79,6 @@ local-dev/
 # Real2Sim job outputs downloaded by the Deadline CLI (reconstructions, reports, images)
 real2sim/*/output/
 real2sim-on-aws/**/output/
+
+# Staged wheels for the Real2Sim image build (see containers/real2sim/wheels/README.md)
+containers/real2sim/wheels/*.whl

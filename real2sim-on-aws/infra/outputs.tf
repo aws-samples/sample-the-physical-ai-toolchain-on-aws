@@ -47,3 +47,8 @@ output "fleet_id" {
   description = "Deadline Cloud GPU fleet"
   value       = var.enable_deadline ? awscc_deadline_fleet.gpu[0].fleet_id : null
 }
+
+output "wheels_s3_uri" {
+  description = "Where scripts/stage_wheels.sh uploads the staged wheels the image build needs"
+  value       = "s3://${local.bucket}/${local.wheels_prefix}"
+}

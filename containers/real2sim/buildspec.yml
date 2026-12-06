@@ -12,6 +12,7 @@ version: 0.2
 #   AWS_DEFAULT_REGION  build region
 #   IMAGE_TAG           tag to push, e.g. 9e34ebe-r1 (SimFoundry commit + recipe revision)
 #   MAX_JOBS            parallel nvcc jobs for the CUDA extensions (default 16 on 2XLARGE)
+#   WHEELS_S3_URI       s3://<bucket>/real2sim/wheels/, where stage_wheels.sh put the staged wheels
 
 env:
   shell: bash
@@ -26,6 +27,9 @@ phases:
       - REGISTRY=$(echo "$ECR_REPO_URI" | cut -d/ -f1)
       - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
       - test -f containers/real2sim/Dockerfile || { echo "run from the repo root (source zip of this repo)"; exit 1; }
+      # Staged wheels (bpy 4.0; see containers/real2sim/wheels/README.md), checked against SHA256SUMS.
+      - if [ -n "${WHEELS_S3_URI:-}" ]; then aws s3 cp --recursive --only-show-errors "$WHEELS_S3_URI" containers/real2sim/wheels/ --exclude "*" --include "*.whl"; fi
+      - (cd containers/real2sim/wheels && sha256sum -c SHA256SUMS) || { echo "Staged wheels missing or wrong: run real2sim-on-aws/scripts/stage_wheels.sh"; exit 1; }
   build:
     commands:
       - echo "Building real2sim:${IMAGE_TAG} on $(date -u +%FT%TZ)"

@@ -102,6 +102,16 @@ queue, fleet and association, the queue environment, and the queue and fleet rol
 
 ### 4. Build the image
 
+First stage the wheels the build can't download from AWS. SimFoundry pins `bpy==4.0`, which PyPI no
+longer has, and `download.blender.org` blocks AWS build hosts. Run this once per bucket, from your
+workstation:
+
+```bash
+AWS_REGION=$AWS_REGION real2sim-on-aws/scripts/stage_wheels.sh   # downloads 390 MB, checks SHA256SUMS, uploads
+```
+
+Then start the build:
+
 ```bash
 aws codebuild start-build --project-name "$(terraform output -raw codebuild_project)"     # source_type=GITHUB
 # or, from the repo root, with source_type=S3:
@@ -177,6 +187,7 @@ them, before you use a scene.
 | `Crash detected` in `librtx.scenedb.plugin.so` | The workers have a 595-series driver: keep `fleet_gpu_runtime = "grid:r580"` |
 | `could not read secret … into the container environment` | The secret is missing, not readable by the queue role, or not a JSON object |
 | `AccessDeniedException` on `bedrock:InvokeModel` | Enable the models in Bedrock in this Region; check `bedrock_model_ids` |
+| Build fails in `install_hunyuan.sh`: `No matching distribution found for bpy==4.0`, or `Staged wheels missing or wrong` | Run `scripts/stage_wheels.sh` for this region's bucket (step 4). See [`containers/real2sim/wheels/README.md`](../containers/real2sim/wheels/README.md) |
 | Build fails pulling `nvidia/cuda` with `toomanyrequests` | Docker Hub's anonymous rate limit on shared CodeBuild IPs: start the build again |
 
 ## Licences
