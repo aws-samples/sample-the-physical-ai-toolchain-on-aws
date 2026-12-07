@@ -81,6 +81,10 @@ jobEnvironments:
     - name: SetToken
       type: TEXT
       data: |
+        # torch inductor otherwise forks one compile worker per vCPU. Under the service-managed
+        # fleets' strict overcommit, 32 forks of the pipeline process fail with ENOMEM on a
+        # 32-vCPU worker (g6.8xlarge) in stage 13, even with RAM free.
+        echo "openjd_env: TORCHINDUCTOR_COMPILE_THREADS=1"
         token={{ repr_sh(Param.HfToken) }}
         if [ -n "$token" ]; then
           echo "openjd_redacted_env: HF_TOKEN=$token"

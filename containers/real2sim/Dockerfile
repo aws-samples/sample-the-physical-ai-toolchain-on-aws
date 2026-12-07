@@ -241,7 +241,10 @@ RUN mamba create -y -n usd python=3.12 "pip<25.3" \
 # Defaults: Bedrock for reasoning calls, SAM 3 for segmentation (jobs pick sam2-bedrock if they
 # have no SAM 3 access). xformers 0.0.30 refuses the env's flash-attn 2.8.3 on import, which
 # breaks diffusers' FluxKontextPipeline; diffusers doesn't call flash-attn through it here.
+# TORCHINDUCTOR_COMPILE_THREADS=1: inductor otherwise forks one compile worker per vCPU, and on a
+# 32-vCPU service-managed worker (strict overcommit) those forks fail with ENOMEM in stage 13.
 ENV SIMFOUNDRY_VLM_BACKEND=bedrock \
+    TORCHINDUCTOR_COMPILE_THREADS=1 \
     SIMFOUNDRY_BEDROCK_MODEL=us.anthropic.claude-opus-5-5 \
     SIMFOUNDRY_BEDROCK_FAST_MODEL=us.anthropic.claude-sonnet-5-5 \
     XFORMERS_IGNORE_FLASH_VERSION_CHECK=1
