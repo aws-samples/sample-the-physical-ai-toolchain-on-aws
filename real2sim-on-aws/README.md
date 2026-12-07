@@ -158,23 +158,34 @@ With `use_foundation=false`, empty the bucket and the ECR repository first: Terr
 while they hold objects or images. The `/aws/deadline/<farm-id>/…` log groups that Deadline Cloud creates
 remain; delete them if you don't need the logs.
 
-### Verified results (image `9e34ebe-r1`, us-west-2, 2026-12-04)
+### Verified results
 
-The image built by this folder (`physical-ai/real2sim:9e34ebe-r1`, 50.3 GiB, digest `sha256:231f0954…`)
-went through step 6 on NVIDIA L4 workers (driver 580.178.04). Rungs 1–3 passed. In rung 4, every real
-object passed:
+Both regions ran the steps above with Fruits, SimFoundry's example video:
 
-| # | Job | Result |
+| Step | us-west-2 (2026-12-04) | us-east-1, a fresh deployment (2026-12-07) |
 |---|---|---|
-| 1 | `verify` | ✅ CUDA in all 4 envs, FAISS GPU in 3, Isaac Sim 5.1.0 render fully lit (76,800 of 76,800 pixels), Bedrock backend Claude Opus 5.5 / Sonnet 5.5, usd-core 0.26.8. 17 min including a cold image pull |
-| 2 | `smoke_test` | ✅ 6/6 tasks; 1,185,793 points, median depth 1.0496 m; 5 rollout videos. 23 min |
-| 3 | Fruits → `video_to_sim` → export | ✅ `pipeline_a` and `pipeline_c` exit 0, 1 h 45 min; 7 objects exported, all 21 assets resolve |
-| 4 | Settle check | 6/7: the 6 real objects fell 3 cm and landed on their pose with 0 slide. ❌ `black_square_frame`, an object the reconstruction invented under the teal plate, slid 19.5 cm |
+| Infrastructure | Image build only (`enable_deadline=false`); the farm was a CloudFormation prototype | Everything from this Terraform: 21 resources. Also torn down and re-applied from scratch |
+| Image build | ✅ from an S3 zip, 2 h 1 min, 50.3 GiB | ✅ **from GitHub**, 2 h 2 min (96 min build + 26 min push), with the staged `bpy` wheel |
+| 1. `verify` | ✅ L4, driver 580.178.04 | ✅ L4, driver 580.196.07: CUDA in all 4 envs, FAISS GPU, Isaac Sim 5.1.0 render fully lit, Bedrock hooks, usd-core 0.26.8 |
+| 2. `smoke_test` | ✅ 6/6; 1,185,793 points, median depth 1.0496 m | ✅ 6/6; 1,185,793 points, median depth 1.0494 m |
+| 3. Fruits → `video_to_sim` → export | ✅ 1 h 45 min on L4; 7 objects | ✅ 1 h 46 min on **A10G (g5.8xlarge, 32 vCPU)**; 7 objects; Bedrock (Claude Opus 5.5) and the replicated Hugging Face secret |
+| 4. Settle check | 6/6 free-standing objects ✅ | 6/6 free-standing objects ✅ |
 
-Reconstructions vary between runs, because Claude picks the reference frame and names the objects. This
-run found a `tangerine` where an earlier run found an `orange`, invented the frame, and estimated
-different masses. The settle check is what catches objects like the frame: drop failed objects, or check
-them, before you use a scene.
+Both runs reconstructed the 7 objects that are on the table: two plates, banana, apple, pear, an orange
+(also named `tangerine` or `orange_tangerine`), and a **thin black square mat under the teal plate**. That
+mat is real; the earlier prototype run missed it. Its settle check fails (it slid 19.5 cm in us-west-2)
+because the check **drops the target 3 cm while another object rests on it**: the mat is pushed into the
+plate above and squeezed out sideways. For objects that support others, check stability without the drop
+(planned: a support-aware mode). Estimated masses vary between runs (the mat was 0.62 kg, then 1.95 kg),
+because Claude picks the reference frame and estimates the properties: check them before you rely on them.
+
+Bugs this validation found and fixed:
+- **The IAM roles weren't ready yet.** Terraform now waits for them to propagate before it creates the queue and fleet.
+- **`bpy` 4.0 can't be downloaded from AWS.** PyPI deleted it, and Blender's index blocks AWS hosts, so
+  it's staged in S3 (`scripts/stage_wheels.sh`).
+- **A buildspec command wasn't a string.** It had a YAML type error.
+- **Stage 13 failed with `ENOMEM` on 32-vCPU workers.** Torch inductor forked one compile worker per
+  vCPU, which strict memory accounting refused. Fixed with `TORCHINDUCTOR_COMPILE_THREADS=1`.
 
 ---
 
