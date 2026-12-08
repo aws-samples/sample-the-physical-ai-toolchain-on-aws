@@ -2,7 +2,7 @@
 # Cosmos on AWS: start or stop the private Cosmos 3 server on EKS.
 #
 #   bash cosmos-service.sh start    install the Helm release and wait until it is ready
-#                                   (reuses a release pre-started by event-provision.sh)
+#                                   (reuses a release that is already installed)
 #   bash cosmos-service.sh stop     uninstall it and wait until the GPU node is removed
 #   bash cosmos-service.sh status   show the release, Pod and GPU node state
 #
@@ -63,9 +63,8 @@ start() {
   done
   command -v helm >/dev/null 2>&1 || fail "helm not found; run the pre-flight again"
 
-  # At an AWS event, account provisioning pre-starts this release (event-provision.sh).
-  # Reuse it rather than upgrading: a second Helm operation would collide with a
-  # pre-start that is still running.
+  # A release from an earlier Step 3 run (still installing, or already Ready) is reused
+  # rather than upgraded: a second Helm operation would collide with one in progress.
   if release_exists; then
     local rel_status elapsed=0
     rel_status=$(release_status)
@@ -73,12 +72,12 @@ start() {
       deployed|pending-install|pending-upgrade) ;;
       *) fail "$HELM_RELEASE exists with status '${rel_status:-unknown}'; run Step 7 (cosmos-service.sh stop), then Step 3 again" ;;
     esac
-    info "$HELM_RELEASE is already installed (pre-started for this event); checking readiness"
+    info "$HELM_RELEASE is already installed; checking readiness"
     until [ "$(deployment_ready)" -ge 1 ] && [ "$(release_status)" = "deployed" ]; do
       [ "$elapsed" -lt "$START_TIMEOUT_MIN" ] \
         || fail "$HELM_RELEASE is not Ready after $START_TIMEOUT_MIN minutes; contact the facilitator"
       release_exists \
-        || fail "the pre-started $HELM_RELEASE did not finish and was removed; run Step 3 again to install it"
+        || fail "the earlier $HELM_RELEASE install did not finish and was removed; run Step 3 again to install it"
       local pod; pod=$(pod_state || true)
       info "waiting ${elapsed} min: release $(release_status), GPU nodes $(gpu_nodes), Cosmos Pod ${pod:-not scheduled yet}"
       sleep 60; elapsed=$((elapsed + 1))
