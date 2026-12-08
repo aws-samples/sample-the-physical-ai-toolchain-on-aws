@@ -274,11 +274,22 @@ try:
         except Exception as exc:  # noqa: BLE001
             print(f"WARNING: viewport setup failed: {exc}", flush=True)
 
+    if SIMREADY:
+        # Read the authored pose before play: the SimReady box starts in the air, and the
+        # first frames after play already move it.
+        from pxr import Usd, UsdGeom
+
+        authored = np.array(UsdGeom.Xformable(body_prim).ComputeLocalToWorldTransform(
+            Usd.TimeCode.Default()).ExtractTranslation(), dtype=float)
+        bottom_offset = float(box_min[2] - authored[2])  # body origin to bottom face
+
     omni.timeline.get_timeline_interface().play()
     simulation_app.update()
     box = RigidPrim(str(body_prim.GetPath()))
     simulation_app.update()
     start = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
+    if SIMREADY:
+        start = authored
 
     steps = int(args.settle_seconds * 60)
     for _ in range(steps):
@@ -286,8 +297,8 @@ try:
     end = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
 
     if SIMREADY:
-        # A SimReady body's origin isn't its centre, so track the bottom face from its start height.
-        rest_gap = float(box_min[2] + (end[2] - start[2]) - table_top)
+        # A SimReady body's origin isn't its centre, so measure its bottom face.
+        rest_gap = float(end[2] + bottom_offset - table_top)
         report["box_drop_m"] = round(float(start[2] - end[2]), 4)
     else:
         half_h = report["box_size_m"][2] / 2.0
