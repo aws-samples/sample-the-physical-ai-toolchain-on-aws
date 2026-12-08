@@ -119,3 +119,18 @@ variable "bedrock_model_ids" {
   type        = list(string)
   default     = ["us.anthropic.claude-opus-5-5", "us.anthropic.claude-sonnet-5-5"]
 }
+
+variable "monitor_name" {
+  description = <<-EOT
+    Optional Deadline Cloud monitor (web/desktop app), https://<monitor_name>.<region>.deadlinecloud.amazonaws.com.
+    Empty for none. A Region has at most one monitor, and it needs identity_center_instance_arn.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "identity_center_instance_arn" {
+  description = "IAM Identity Center instance for the monitor (aws sso-admin list-instances)"
+  type        = string
+  default     = ""
+}

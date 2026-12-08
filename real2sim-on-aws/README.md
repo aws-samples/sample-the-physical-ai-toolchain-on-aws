@@ -94,6 +94,7 @@ terraform output
 | `enable_deadline` | `true` | Creates the farm, queue, GPU fleet (A10G/L4/L40S, `grid:r580`, Docker add-on, 16–32 vCPU, 120–128 GiB, 500 GiB root) and the queue environment |
 | `fleet_max_workers` | `4` | Limited by the quotas in step 1 |
 | `hf_secret_name` | `real2sim/hf-token` | The secret the queue role may read |
+| `monitor_name`, `identity_center_instance_arn` | empty | Optional Deadline Cloud monitor at `https://<monitor_name>.<region>.deadlinecloud.amazonaws.com` (one per Region; needs an IAM Identity Center instance). Then add your Identity Center user to the farm, as `infra/monitor.tf` describes |
 | `environment`, `project_name` | `dev`, `physical-ai` | Name prefix: `physical-ai-dev-real2sim-*` |
 
 It creates the ECR repository, the bucket, the CodeBuild project and its role, the Deadline Cloud farm,

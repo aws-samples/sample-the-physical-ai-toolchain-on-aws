@@ -52,3 +52,8 @@ output "wheels_s3_uri" {
   description = "Where scripts/stage_wheels.sh uploads the staged wheels the image build needs"
   value       = "s3://${local.bucket}/${local.wheels_prefix}"
 }
+
+output "monitor_url" {
+  description = "Deadline Cloud monitor URL (when monitor_name is set)"
+  value       = local.monitor_count == 1 ? awscc_deadline_monitor.real2sim[0].url : null
+}
