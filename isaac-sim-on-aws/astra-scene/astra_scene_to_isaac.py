@@ -292,7 +292,11 @@ try:
         start = authored
 
     steps = int(args.settle_seconds * 60)
-    for _ in range(steps):
+    hold_from = max(steps - 60, 0)  # last second: the dropped SimReady box must be still
+    rest_start = None
+    for i in range(steps):
+        if SIMREADY and i == hold_from:
+            rest_start = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
         simulation_app.update()
     end = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
 
@@ -303,7 +307,13 @@ try:
     else:
         half_h = report["box_size_m"][2] / 2.0
         rest_gap = float(end[2] - half_h - table_top)
-    slide = float(np.linalg.norm(end[:2] - start[:2]))
+    if SIMREADY:
+        # The box falls --drop-height first, so judge sliding over the last second only,
+        # and report the total sideways shift from the drop point separately.
+        slide = float(np.linalg.norm(end[:2] - rest_start[:2]))
+        report["box_shift_m"] = round(float(np.linalg.norm(end[:2] - start[:2])), 4)
+    else:
+        slide = float(np.linalg.norm(end[:2] - start[:2]))
     report.update({
         "box_start": [round(v, 4) for v in start.tolist()],
         "box_end": [round(v, 4) for v in end.tolist()],
