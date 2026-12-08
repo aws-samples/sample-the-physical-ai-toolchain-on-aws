@@ -17,7 +17,7 @@ version: 0.2
 env:
   shell: bash
   variables:
-    IMAGE_TAG: "9e34ebe-r1"
+    IMAGE_TAG: "9e34ebe-r2"
     MAX_JOBS: "16"
 
 phases:

@@ -29,7 +29,7 @@ variable "use_foundation" {
 variable "image_tag" {
   description = "Image tag the CodeBuild project pushes by default (SimFoundry commit + recipe revision)"
   type        = string
-  default     = "9e34ebe-r1"
+  default     = "9e34ebe-r2"
 }
 
 variable "build_timeout_minutes" {

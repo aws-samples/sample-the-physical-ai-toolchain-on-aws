@@ -43,4 +43,8 @@ steps:
         "
         mamba run -n usd python -c "from pxr import Usd, UsdUtils; print('usd-core', Usd.GetVersion())"
         test -s /opt/SimFoundry/docs/assets/example_videos/Fruits.mp4
+        echo "== real2sim tools"
+        ls /opt/real2sim/tools
+        python3 -c "import sys; sys.path.insert(0, '/opt/real2sim/tools'); import support; print('support rule:', support.supported_by((0,0,0,1,1,0.02), {'plate': (0.2,0.2,0.02,0.8,0.8,0.05)}))"
+        mamba run -n usd python /opt/real2sim/tools/export.py --help > /dev/null && echo "export.py runs in the usd env"
         echo "Real2Sim image verified"

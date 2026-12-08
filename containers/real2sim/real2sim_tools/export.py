@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Package a SimFoundry reconstruction as a self-contained Isaac Sim folder of text USDA files.
 
-Run it where the job output was downloaded, with OpenUSD's Python bindings, for example:
+In the image it runs in the `usd` env (the video_to_usda bundle does this); locally it needs OpenUSD's
+Python bindings, for example:
 
-    uv run --no-project --python 3.12 --with usd-core python export_for_isaac.py \
+    mamba run -n usd python /opt/real2sim/tools/export.py --scene-dir output/bottle --out bottle_isaac
+    uv run --no-project --python 3.12 --with usd-core python containers/real2sim/real2sim_tools/export.py \
         --scene-dir output/bottle --out bottle_isaac
 
 It writes:
@@ -30,7 +32,7 @@ import sys
 from pxr import Sdf, Usd, UsdPhysics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-COMPOSE = os.path.join(HERE, "..", "..", "isaac_check", "scripts", "compose_simfoundry_scene.py")
+COMPOSE = os.path.join(HERE, "compose.py")
 
 
 def use_omnipbr(usda: str) -> int:

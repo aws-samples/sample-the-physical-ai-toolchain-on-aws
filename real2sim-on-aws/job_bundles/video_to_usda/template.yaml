@@ -1,10 +1,13 @@
-# Adapted from aws-deadline/deadline-cloud-samples PR #347 (commit 23724d0, MIT-0):
-# containers/simfoundry/full_pipeline/job_bundle/template.yaml. The only change is that Video is an
-# uploaded file (job attachment) instead of a path baked into the image, and SceneName has a
-# neutral default.
+# Real2Sim video -> validated Isaac Sim USDA package, in one Deadline Cloud job on one GPU worker:
+#   1. Reconstruct: SimFoundry pipeline A (+ C's smoke test) on the uploaded video   output/<scene>/
+#   2. Export:      /opt/real2sim/tools/export.py in the usd env                      output/<scene>_isaac/
+#   3. Validate:    /opt/real2sim/tools/validate_scene.py, a support-aware settle      output/<scene>_validation/
+#                   check of every object in Isaac Sim (reports/*.json, summary.json)
+# One task, so the 600 MB reconstruction never moves between workers.
+# The pipeline invocation is adapted from aws-deadline/deadline-cloud-samples (MIT-0); see ../../NOTICE.
 specificationVersion: jobtemplate-2023-09
 extensions: [EXPR, REDACTED_ENV_VARS]
-name: Real2Sim video to sim (SimFoundry pipeline A, Bedrock + FLUX)
+name: Real2Sim video to USDA (reconstruct, export, validate)
 description: >-
   Runs SimFoundry pipeline A on a video with Claude on Bedrock for reasoning, Claude-grounded
   SAM 2.1 for segmentation and FLUX.1 Kontext for image edits, then a random-action rollout in
@@ -63,6 +66,16 @@ parameterDefinitions:
   default: "true"
   allowedValues: ["true", "false"]
   description: Exit 0 when a stage fails, so the partial output still uploads for inspection.
+- name: MinPassRate
+  type: FLOAT
+  default: 0.9
+  description: Fraction of objects that must pass the settle check for summary.json to say ok.
+- name: DropHeight
+  type: FLOAT
+  default: 0.03
+  description: >-
+    The settle check raises each object this far (m) and it must land back on its pose. Objects that
+    another object rests on are checked in place instead.
 - name: OutputDir
   type: PATH
   objectType: DIRECTORY
@@ -93,7 +106,7 @@ jobEnvironments:
         fi
 
 steps:
-- name: Pipeline
+- name: VideoToUsda
   hostRequirements:
     amounts:
     - name: amount.worker.gpu
@@ -105,7 +118,7 @@ steps:
       onRun:
         command: bash
         args: ["{{ Task.File.Run }}"]
-        timeout: 14400
+        timeout: 18000
     embeddedFiles:
     - name: Run
       type: TEXT
@@ -148,5 +161,28 @@ steps:
         cat "$root/$scene/run_status.json"
         if [ "$a_status" != 0 ] || [ "$c_status" != 0 ]; then
           echo "PIPELINE FAILED" >&2
+          [ {{ repr_sh(Param.KeepOutputOnFailure) }} = true ] || exit 1
+          exit 0
+        fi
+
+        # 2. Export: a self-contained Isaac Sim USDA package with relative paths.
+        rm -rf "$root/${scene}_isaac"
+        mamba run -n usd python /opt/real2sim/tools/export.py \
+          --scene-dir "$root/$scene" --out "$root/${scene}_isaac"
+        e_status=$?
+        echo "EXPORT exit ${e_status}"
+
+        # 3. Validate: support-aware settle check of every object in Isaac Sim.
+        python3 /opt/real2sim/tools/validate_scene.py \
+          --scene-dir "$root/$scene" --out "$root/${scene}_validation" \
+          --min-pass-rate {{ Param.MinPassRate }} --drop-height {{ Param.DropHeight }}
+        v_status=$?
+        rm -rf "$root/${scene}_validation/work"/*/scene_physics.usda
+        echo "VALIDATE exit ${v_status} (0 = pass rate met, 2 = below MinPassRate)"
+        printf '{"pipeline_a": "%s", "pipeline_c": "%s", "export": "%s", "validate": "%s", "seconds": %s}\n' \
+          "$a_status" "$c_status" "$e_status" "$v_status" "$(( $(date +%s) - start ))" > "$root/$scene/run_status.json"
+        cat "$root/$scene/run_status.json"
+        if [ "$e_status" != 0 ] || [ "$v_status" = 1 ]; then
+          echo "EXPORT OR VALIDATION ERROR" >&2
           [ {{ repr_sh(Param.KeepOutputOnFailure) }} = true ] || exit 1
         fi

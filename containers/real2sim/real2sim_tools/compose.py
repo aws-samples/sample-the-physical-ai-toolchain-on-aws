@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose one OpenUSD scene from a SimFoundry reconstruction, for astra_scene_to_isaac.py.
+"""Compose one OpenUSD scene from a SimFoundry reconstruction, for settle_check.py and Isaac Sim.
 
 SimFoundry's stage 13 writes one physics-ready USD per object
 (s13_usd/objects/<category>/<model>/usd/<model>.usd) but no scene file. This script writes
@@ -8,7 +8,7 @@ rest on a ground plane, not a table) and one child per object, named after its c
 that references the object's USD at the settled pose from s14_og/reconstructed_og_scene.json.
 
 It needs only the Python standard library. It prints the scene path and, with --target, the
-prim name to pass to astra_scene_to_isaac.py --box-name:
+prim name to pass to settle_check.py --box-name:
 
     SCENE_USD=/path/scene.usda
     TARGET_PRIM=yellow_banana

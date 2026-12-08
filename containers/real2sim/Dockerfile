@@ -238,6 +238,12 @@ RUN mamba create -y -n usd python=3.12 "pip<25.3" \
     && mamba run -n usd python -c "from pxr import Usd, UsdUtils; print('usd-core', Usd.GetVersion())" \
     && mamba clean -afy
 
+# Real2Sim's own tools (compose, export, support-aware settle check, validate every object), run by
+# the video_to_usda and validate_assets job bundles. compose/validate use the standard library;
+# export runs in the usd env; settle_check runs in the simfoundry env (Isaac Sim).
+COPY real2sim_tools/ /opt/real2sim/tools/
+RUN chmod -R a+rX /opt/real2sim
+
 # Defaults: Bedrock for reasoning calls, SAM 3 for segmentation (jobs pick sam2-bedrock if they
 # have no SAM 3 access). xformers 0.0.30 refuses the env's flash-attn 2.8.3 on import, which
 # breaks diffusers' FluxKontextPipeline; diffusers doesn't call flash-attn through it here.
@@ -255,7 +261,8 @@ from simfoundry.models.vlm import FLUX1; \
 assert FLUX1.VERSIONS['FLUX.1-Kontext-dev'] is not None, 'FluxKontextPipeline failed to import'; \
 assert sam_v3.SAM3.__name__ == sam_v3_gmask.SAM3.__name__ == 'SAM2Grounded'; \
 assert bedrock.bedrock_enabled(); print('bedrock + sam2 hooks active, FLUX importable')" \
-    && echo "app=bedrock,sam2.1,usd-core" >> /real2sim-refs.txt
+    && python3 -c "import ast,sys; [ast.parse(open('/opt/real2sim/tools/'+f).read()) for f in ('compose.py','export.py','settle_check.py','support.py','validate_scene.py')]" \
+    && echo "app=bedrock,sam2.1,usd-core,real2sim_tools" >> /real2sim-refs.txt
 
 WORKDIR /opt/SimFoundry
 # No ENTRYPOINT: Deadline Cloud's Docker queue environment runs each job command as an argv
