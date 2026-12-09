@@ -213,7 +213,7 @@ A cold deployment in **us-west-2**, 2026-12-08: the steps above from a fresh clo
 | 6.3 `video_to_usda`, a Rubik's cube (7.8 s phone video) | ✅ 1 h 12 min; 3 objects, **3/3**. Two of them aren't in the video: a wood block, probably the table, under the cube and a second cube, checked as a support |
 | `validate_assets` on the Fruits result | ✅ 6/6, 19 min |
 
-The image is built for compute capability 8.6 and 8.9, and `verify` passes on all three GPU types the fleet allows: A10G, L4 and L40S.
+The image is built for compute capability 8.6 (A10G) and 8.9 (L4, L40S); with this image, `verify` also passed on A10G.
 
 ---
 
