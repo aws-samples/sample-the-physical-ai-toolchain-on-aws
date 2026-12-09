@@ -46,6 +46,7 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 | *Edge Deployment* | Model packaging to [Jetson](https://developer.nvidia.com/embedded-computing) via EKS Hybrid Nodes + Greengrass | Planned | - | Planned |
 | [**Strands Agents**](strands-agents-on-aws/) | Natural-language robot orchestration with [Strands Agents](https://strandsagents.com) SDK + [strands-robots](https://github.com/strands-labs/robots) (MuJoCo sim by default, real hardware opt-in); Amazon Bedrock AgentCore hosted runtime planned | (control plane) | [README](strands-agents-on-aws/) | Available |
 | [**Isaac Lab Arena Evaluation**](isaac-lab-arena-on-aws/) | GR00T closed-loop evaluation, checkpoint integrity validation, and gated SageMaker registration | `isaac-lab-arena-on-aws/infra/` | [README](isaac-lab-arena-on-aws/) | Preview — see [validation status](isaac-lab-arena-on-aws/README.md#accepted-reference-runs) |
+| [**Real2Sim**](real2sim-on-aws/) | Phone video → physics-ready Isaac Sim USD assets with [NVlabs SimFoundry](https://github.com/NVlabs/SimFoundry) on AWS Deadline Cloud, Claude on Bedrock; one job reconstructs, exports and settle-checks every object | `real2sim-on-aws/infra/` | [README](real2sim-on-aws/) | Preview — see [validation](real2sim-on-aws/README.md#validated) |
 
 ---
 
