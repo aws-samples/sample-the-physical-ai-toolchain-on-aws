@@ -17,7 +17,7 @@
 # Licences: building accepts the NVIDIA Omniverse License Agreement and the BEHAVIOR-1K dataset
 # terms. Some baked weights (Hunyuan3D-2.1, FoundationPose, FoundationStereo) are licensed for
 # non-commercial or research use only. Keep the image in a private ECR repository. Base-stage
-# structure adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# structure adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 
 # Rocky 10 because Isaac Sim 5.1 links hypot@GLIBC_2.35 (omni.usd.libs, lula), and Rocky 9
 # has glibc 2.34. NVIDIA publishes Rocky 10 images only for CUDA 13, so this takes the base

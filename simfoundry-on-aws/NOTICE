@@ -1,4 +1,4 @@
-real2sim-on-aws and containers/real2sim
+simfoundry-on-aws and containers/real2sim
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
 This component builds and runs NVlabs SimFoundry (https://github.com/NVlabs/SimFoundry),
@@ -15,7 +15,7 @@ Parts of containers/real2sim are adapted from aws-deadline/deadline-cloud-sample
   - Dockerfile (base stage) and scripts/ (PyPI cut-off proxy, faiss build check, verify)
   - simfoundry_ext/bedrock.py and simfoundry_ext/sam2_grounded.py (Apache-2.0 headers kept)
   - patches/simfoundry-hooks.patch
-and parts of real2sim-on-aws:
+and parts of simfoundry-on-aws:
   - queue_environments/docker_bedrock.yaml
   - job_bundles/smoke_test (template and scripts/depth_preview.py)
   - the SimFoundry pipeline invocation in job_bundles/reconstruct and job_bundles/video_to_usda

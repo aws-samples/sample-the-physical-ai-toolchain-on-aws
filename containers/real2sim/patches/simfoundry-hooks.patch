@@ -2,7 +2,7 @@ Hooks that route SimFoundry's text Gemini calls to Claude on Amazon Bedrock, swa
 Claude-grounded SAM 2.1 when SIMFOUNDRY_SEGMENTER=sam2-bedrock, and add SIMFOUNDRY_FLUX_OFFLOAD.
 Applies to NVlabs/SimFoundry 9e34ebefcd020583fbb755a8b57268dce78eca26 with `git apply`. The modules
 it imports, simfoundry/models/bedrock.py and sam2_grounded.py, are copied from ../simfoundry_ext/.
-Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 
 diff --git a/simfoundry/models/sam_v3.py b/simfoundry/models/sam_v3.py
 index b9670d2..b0a656b 100644

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 # Checks the image on a GPU host, which docker build cannot do.
 #
 # Usage: verify-real2sim [--isaac]
@@ -43,7 +43,7 @@ done
 
 if [[ "${boot_isaac}" == true ]]; then
   # Isaac Sim 5.1 segfaults in librtx.scenedb at startup with 595-series drivers. On a
-  # Deadline Cloud fleet, pin the accelerator runtime to grid:r580 (real2sim-on-aws/infra does).
+  # Deadline Cloud fleet, pin the accelerator runtime to grid:r580 (simfoundry-on-aws/infra does).
   driver_major="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1 | cut -d. -f1)"
   if (( driver_major >= 590 )); then
     echo "WARNING: driver ${driver_major}.x. Isaac Sim 5.1 is known to crash at startup on 595-series drivers." >&2

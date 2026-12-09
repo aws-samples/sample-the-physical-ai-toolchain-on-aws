@@ -4,8 +4,8 @@
 #   - the queue role's AWS credentials, refreshed during the session (Claude on Amazon Bedrock)
 #   - SecretId: a Secrets Manager secret holding a JSON object of environment variables,
 #     e.g. {"HF_TOKEN": "hf_..."}, passed with docker --env-file and never logged
-# real2sim-on-aws/infra adds it to the queue (awscc_deadline_queue_environment).
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# simfoundry-on-aws/infra adds it to the queue (awscc_deadline_queue_environment).
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 specificationVersion: "environment-2023-09"
 extensions:
   - WRAP_ACTIONS

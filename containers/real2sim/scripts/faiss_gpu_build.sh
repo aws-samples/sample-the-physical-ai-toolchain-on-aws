@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 # Build-time stand-in for SimFoundry's scripts/installation/faiss_gpu.sh. The installers
 # source this file by that name. It keeps upstream's install_faiss_gpu and replaces only
 # validate_faiss_gpu, whose GPU search cannot pass in a build with no GPU. The Dockerfile

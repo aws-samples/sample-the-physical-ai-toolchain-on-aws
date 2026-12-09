@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 """A local PyPI simple index that hides files uploaded after a cutoff.
 
 SimFoundry's installers leave most PyPI requirements unpinned, so a fresh build resolves

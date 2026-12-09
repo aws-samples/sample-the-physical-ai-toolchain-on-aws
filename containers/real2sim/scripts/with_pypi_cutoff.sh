@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 # Run a command with pip pointed at PyPI as it was at a cutoff time.
 # Usage: with-pypi-cutoff <cutoff, e.g. 2026-08-27T02:13:06Z> <command> [args ...]
 set -euo pipefail

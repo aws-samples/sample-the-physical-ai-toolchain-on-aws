@@ -1,4 +1,4 @@
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 """Turn SimFoundry's stage 2 depth output into files you can look at.
 
 Reads the Depth Anything 3 results (s2_da/da/exports/npz/results.npz) and writes, next to it:

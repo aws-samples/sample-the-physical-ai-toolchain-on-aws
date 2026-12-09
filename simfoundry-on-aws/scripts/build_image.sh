@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Zip this repo, upload it as the CodeBuild source, and start the Real2Sim image build.
 #
-#   AWS_REGION=us-west-2 real2sim-on-aws/scripts/build_image.sh [--wait] [IMAGE_TAG]
+#   AWS_REGION=us-west-2 simfoundry-on-aws/scripts/build_image.sh [--wait] [IMAGE_TAG]
 #
-# Reads the project, bucket and log group from `terraform output` in real2sim-on-aws/infra.
+# Reads the project, bucket and log group from `terraform output` in simfoundry-on-aws/infra.
 set -euo pipefail
 
 WAIT=false
 [[ "${1:-}" == "--wait" ]] && { WAIT=true; shift; }
 REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-INFRA="${REPO_ROOT}/real2sim-on-aws/infra"
-: "${AWS_REGION:?set AWS_REGION to the region real2sim-on-aws/infra was applied in}"
+INFRA="${REPO_ROOT}/simfoundry-on-aws/infra"
+: "${AWS_REGION:?set AWS_REGION to the region simfoundry-on-aws/infra was applied in}"
 
 tf() { terraform -chdir="${INFRA}" output -raw "$1"; }
 PROJECT=$(tf codebuild_project)

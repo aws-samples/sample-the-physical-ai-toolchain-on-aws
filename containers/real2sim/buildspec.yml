@@ -2,12 +2,12 @@ version: 0.2
 
 # Builds the Real2Sim container (containers/real2sim/Dockerfile, target `app`) in CodeBuild and
 # pushes it to ECR. The source is this repo, uploaded to S3 as a zip (see
-# real2sim-on-aws/deadline-real2sim-guide.md); the build clones only upstream SimFoundry.
+# simfoundry-on-aws/deadline-real2sim-guide.md); the build clones only upstream SimFoundry.
 #
 # Needs BUILD_GENERAL1_2XLARGE (72 vCPU, 145 GB memory, 824 GB disk): the base stage is 103 GB
 # unpacked and needs about 250 GB of Docker storage. A full build takes about 2 h 15 min.
 #
-# Env vars (set by real2sim-on-aws/infra):
+# Env vars (set by simfoundry-on-aws/infra):
 #   ECR_REPO_URI        full ECR repository URI (…/physical-ai/real2sim)
 #   AWS_DEFAULT_REGION  build region
 #   IMAGE_TAG           tag to push, e.g. 9e34ebe-r1 (SimFoundry commit + recipe revision)
@@ -33,7 +33,7 @@ phases:
           aws s3 cp --recursive --only-show-errors "$WHEELS_S3_URI" containers/real2sim/wheels/ --exclude "*" --include "*.whl"
         fi
         if ! (cd containers/real2sim/wheels && sha256sum -c SHA256SUMS); then
-          echo "Staged wheels missing or wrong - run real2sim-on-aws/scripts/stage_wheels.sh"
+          echo "Staged wheels missing or wrong - run simfoundry-on-aws/scripts/stage_wheels.sh"
           exit 1
         fi
   build:

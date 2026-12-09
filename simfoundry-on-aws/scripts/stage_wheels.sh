@@ -3,12 +3,12 @@
 # containers/real2sim/wheels/README.md): download each one listed in SHA256SUMS from its upstream URL,
 # check it, and upload it to the component bucket. Run it once per bucket, from a workstation.
 #
-#   AWS_REGION=us-west-2 real2sim-on-aws/scripts/stage_wheels.sh
+#   AWS_REGION=us-west-2 simfoundry-on-aws/scripts/stage_wheels.sh
 set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WHEELS="${REPO_ROOT}/containers/real2sim/wheels"
-: "${AWS_REGION:?set AWS_REGION to the region real2sim-on-aws/infra was applied in}"
-DEST=$(terraform -chdir="${REPO_ROOT}/real2sim-on-aws/infra" output -raw wheels_s3_uri)
+: "${AWS_REGION:?set AWS_REGION to the region simfoundry-on-aws/infra was applied in}"
+DEST=$(terraform -chdir="${REPO_ROOT}/simfoundry-on-aws/infra" output -raw wheels_s3_uri)
 
 # Upstream URL of each wheel in SHA256SUMS (a case, not an associative array: macOS bash is 3.2).
 url_for() {

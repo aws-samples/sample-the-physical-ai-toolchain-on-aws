@@ -1,7 +1,7 @@
 # Real2Sim smoke test: needs no Bedrock, Hugging Face token or gated model. Run it first on a new
 # farm or a new image. Every command runs inside the physical-ai/real2sim image: the queue's Docker
 # environment (../../queue_environments/docker_bedrock.yaml) starts the container.
-# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see real2sim-on-aws/NOTICE.
+# Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 specificationVersion: jobtemplate-2023-09
 extensions: [EXPR]
 name: Real2Sim smoke test

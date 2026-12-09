@@ -1,6 +1,6 @@
-# Real2Sim on AWS
+# SimFoundry on AWS
 
-Turn a short phone video of objects on a table into physics-ready simulation assets for Isaac Sim:
+**Real2Sim:** turn a short phone video of objects on a table into physics-ready simulation assets for Isaac Sim:
 textured USD meshes with rigid bodies, estimated masses and convex-hull colliders, packaged as text USDA
 and checked for stability in Isaac Sim. It runs [NVlabs SimFoundry](https://github.com/NVlabs/SimFoundry)
 pipeline A on **AWS Deadline Cloud** GPU workers, with **Claude on Amazon Bedrock** for SimFoundry's
@@ -99,7 +99,7 @@ Until they're approved, `fleet_max_workers = 1` fits the defaults (1 GPU, 32 vCP
 ### 3. Deploy the infrastructure
 
 ```bash
-cd real2sim-on-aws/infra
+cd simfoundry-on-aws/infra
 terraform init
 terraform apply \
   -var aws_region=$AWS_REGION \
@@ -131,18 +131,18 @@ Stage the wheels the build can't download from AWS, once per bucket, from your w
 
 ```bash
 cd ../..   # repo root
-AWS_REGION=$AWS_REGION real2sim-on-aws/scripts/stage_wheels.sh   # downloads 390 MB, checks SHA256SUMS, uploads
-aws codebuild start-build --project-name "$(terraform -chdir=real2sim-on-aws/infra output -raw codebuild_project)"
+AWS_REGION=$AWS_REGION simfoundry-on-aws/scripts/stage_wheels.sh   # downloads 390 MB, checks SHA256SUMS, uploads
+aws codebuild start-build --project-name "$(terraform -chdir=simfoundry-on-aws/infra output -raw codebuild_project)"
 ```
 
 The build takes about 2 hours on `BUILD_GENERAL1_2XLARGE` and pushes
-`terraform -chdir=real2sim-on-aws/infra output -raw image_uri` (about 50 GiB compressed). With
-`source_type=S3`, run `real2sim-on-aws/scripts/build_image.sh --wait` instead.
+`terraform -chdir=simfoundry-on-aws/infra output -raw image_uri` (about 50 GiB compressed). With
+`source_type=S3`, run `simfoundry-on-aws/scripts/build_image.sh --wait` instead.
 
 ### 5. Point the Deadline CLI at the farm
 
 ```bash
-cd real2sim-on-aws
+cd simfoundry-on-aws
 deadline config set defaults.farm_id     "$(terraform -chdir=infra output -raw farm_id)"
 deadline config set defaults.queue_id    "$(terraform -chdir=infra output -raw queue_id)"
 deadline config set defaults.farm_region "$AWS_REGION"
@@ -155,7 +155,7 @@ submissions then fail with `Resource of type farm … does not exist`, add `--pr
 
 ### 6. Verify, then run your own video
 
-| # | Job | Command (from `real2sim-on-aws/`) | Passes when |
+| # | Job | Command (from `simfoundry-on-aws/`) | Passes when |
 |---|---|---|---|
 | 1 | Image check | `deadline bundle submit job_bundles/verify -p DockerImage=$IMAGE` | The log ends with `Real2Sim image verified` |
 | 2 | Smoke test | `deadline bundle submit job_bundles/smoke_test -p DockerImage=$IMAGE` | 6/6 tasks; `output/fruits/s2_da/point_cloud.ply` about 1.2 M points; five rollout videos |

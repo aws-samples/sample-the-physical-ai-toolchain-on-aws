@@ -158,7 +158,7 @@ export class FoundationStack extends cdk.Stack {
       emptyOnDelete: true,
     });
 
-    // Real2Sim (SimFoundry video -> USD assets). Built by real2sim-on-aws/infra's CodeBuild
+    // Real2Sim (SimFoundry video -> USD assets). Built by simfoundry-on-aws/infra's CodeBuild
     // project from containers/real2sim (about 2 h, about 50 GiB compressed), so no ContainerBuild here.
     this.real2simRepo = new ecr.Repository(this, 'Real2SimRepo', {
       repositoryName: `${projectName}/real2sim`,
