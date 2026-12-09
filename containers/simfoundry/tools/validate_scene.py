@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settle-check every object of a SimFoundry reconstruction (Real2Sim's Validate step).
+"""Settle-check every object of a SimFoundry reconstruction (SimFoundry's Validate step).
 
 For each object in s14_og/reconstructed_og_scene.json it composes scene.usda (compose.py), runs
 settle_check.py on it in Isaac Sim (support-aware: an object that another rests on is checked in place),
@@ -8,9 +8,9 @@ and writes <out>/reports/<object>.json. It then writes <out>/summary.json:
     {"objects": 7, "passed": 7, "pass_rate": 1.0, "min_pass_rate": 0.9, "ok": true,
      "failed": [], "supports": {"black_square_frame": ["teal_plate"]}}
 
-Standard library only. Inside the Real2Sim image:
+Standard library only. Inside the SimFoundry image:
 
-    python3 /opt/real2sim/tools/validate_scene.py --scene-dir output/fruits --out output/fruits_validation
+    python3 /opt/simfoundry-tools/validate_scene.py --scene-dir output/fruits --out output/fruits_validation
 
 Exit status: 0 when pass_rate >= --min-pass-rate, 2 when it's lower, 1 on errors.
 """

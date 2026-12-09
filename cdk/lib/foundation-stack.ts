@@ -39,7 +39,7 @@ export class FoundationStack extends cdk.Stack {
   public readonly inferenceRepo: ecr.Repository;
   public readonly cosmosRepo: ecr.Repository;
   public readonly cosmos3Repo: ecr.Repository;
-  public readonly real2simRepo: ecr.Repository;
+  public readonly simfoundryRepo: ecr.Repository;
   public readonly sagemakerRole: iam.Role;
 
   constructor(scope: Construct, id: string, props: FoundationStackProps) {
@@ -158,10 +158,10 @@ export class FoundationStack extends cdk.Stack {
       emptyOnDelete: true,
     });
 
-    // Real2Sim (SimFoundry video -> USD assets). Built by simfoundry-on-aws/infra's CodeBuild
-    // project from containers/real2sim (about 2 h, about 50 GiB compressed), so no ContainerBuild here.
-    this.real2simRepo = new ecr.Repository(this, 'Real2SimRepo', {
-      repositoryName: `${projectName}/real2sim`,
+    // SimFoundry (SimFoundry video -> USD assets). Built by simfoundry-on-aws/infra's CodeBuild
+    // project from containers/simfoundry (about 2 h, about 50 GiB compressed), so no ContainerBuild here.
+    this.simfoundryRepo = new ecr.Repository(this, 'SimFoundryRepo', {
+      repositoryName: `${projectName}/simfoundry`,
       imageScanOnPush: true,
       lifecycleRules: [{ maxImageCount: 3 }],
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -436,10 +436,10 @@ export class FoundationStack extends cdk.Stack {
       exportName: `${projectName}-${environment}-cosmos3-ecr`,
     });
 
-    new cdk.CfnOutput(this, 'Real2SimRepoUri', {
-      value: this.real2simRepo.repositoryUri,
-      description: 'ECR URI for the Real2Sim (SimFoundry) container',
-      exportName: `${projectName}-${environment}-real2sim-ecr`,
+    new cdk.CfnOutput(this, 'SimFoundryRepoUri', {
+      value: this.simfoundryRepo.repositoryUri,
+      description: 'ECR URI for the SimFoundry real-to-sim container',
+      exportName: `${projectName}-${environment}-simfoundry-ecr`,
     });
 
     new cdk.CfnOutput(this, 'CosmosInstanceProfileName', {

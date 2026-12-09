@@ -3,29 +3,29 @@
 # =============================================================================
 #
 # One farm with one queue and one Linux service-managed GPU fleet (Docker software add-on). Every
-# task runs inside the Real2Sim image through the queue environment in
-# ../queue_environments/docker_bedrock.yaml. Job attachments go to <bucket>/deadline/real2sim/.
+# task runs inside the SimFoundry image through the queue environment in
+# ../queue_environments/docker_bedrock.yaml. Job attachments go to <bucket>/deadline/simfoundry/.
 
 locals {
   deadline_count = var.enable_deadline ? 1 : 0
-  ja_root_prefix = "deadline/real2sim"
-  farm_arn       = var.enable_deadline ? awscc_deadline_farm.real2sim[0].arn : ""
-  farm_id        = var.enable_deadline ? awscc_deadline_farm.real2sim[0].farm_id : ""
+  ja_root_prefix = "deadline/simfoundry"
+  farm_arn       = var.enable_deadline ? awscc_deadline_farm.simfoundry[0].arn : ""
+  farm_id        = var.enable_deadline ? awscc_deadline_farm.simfoundry[0].farm_id : ""
   # "us.anthropic.claude-opus-5-5" -> "anthropic.claude-opus-5-5"
   bedrock_foundation_models = [for m in var.bedrock_model_ids : regex("anthropic\\..*$", m)]
 }
 
-resource "awscc_deadline_farm" "real2sim" {
+resource "awscc_deadline_farm" "simfoundry" {
   count        = local.deadline_count
-  display_name = "${local.prefix}-real2sim-farm"
-  description  = "Real2Sim: phone video to Isaac Sim assets with SimFoundry"
+  display_name = "${local.prefix}-simfoundry-farm"
+  description  = "SimFoundry: phone video to Isaac Sim assets with SimFoundry"
 }
 
 # ----------------------------------------------------------------------------- queue
 
 resource "aws_iam_role" "queue" {
   count = local.deadline_count
-  name  = "${local.prefix}-real2sim-queue-role"
+  name  = "${local.prefix}-simfoundry-queue-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -43,7 +43,7 @@ resource "aws_iam_role" "queue" {
 
 resource "aws_iam_role_policy" "queue" {
   count = local.deadline_count
-  name  = "${local.prefix}-real2sim-queue-policy"
+  name  = "${local.prefix}-simfoundry-queue-policy"
   role  = aws_iam_role.queue[0].id
 
   policy = jsonencode({
@@ -121,11 +121,11 @@ resource "time_sleep" "iam_propagation" {
   ]
 }
 
-resource "awscc_deadline_queue" "real2sim" {
+resource "awscc_deadline_queue" "simfoundry" {
   count        = local.deadline_count
   farm_id      = local.farm_id
-  display_name = "${local.prefix}-real2sim-queue"
-  description  = "Real2Sim jobs. Every task runs in the container passed as DockerImage."
+  display_name = "${local.prefix}-simfoundry-queue"
+  description  = "SimFoundry jobs. Every task runs in the container passed as DockerImage."
   role_arn     = aws_iam_role.queue[0].arn
 
   job_attachment_settings = {
@@ -139,7 +139,7 @@ resource "awscc_deadline_queue" "real2sim" {
 resource "awscc_deadline_queue_environment" "docker_bedrock" {
   count         = local.deadline_count
   farm_id       = local.farm_id
-  queue_id      = awscc_deadline_queue.real2sim[0].queue_id
+  queue_id      = awscc_deadline_queue.simfoundry[0].queue_id
   priority      = 1
   template_type = "YAML"
   template      = file("${path.module}/../queue_environments/docker_bedrock.yaml")
@@ -149,7 +149,7 @@ resource "awscc_deadline_queue_environment" "docker_bedrock" {
 
 resource "aws_iam_role" "fleet" {
   count = local.deadline_count
-  name  = "${local.prefix}-real2sim-fleet-role"
+  name  = "${local.prefix}-simfoundry-fleet-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -173,7 +173,7 @@ resource "aws_iam_role_policy_attachment" "fleet_worker" {
 
 resource "aws_iam_role_policy" "fleet_logs" {
   count = local.deadline_count
-  name  = "${local.prefix}-real2sim-fleet-logs"
+  name  = "${local.prefix}-simfoundry-fleet-logs"
   role  = aws_iam_role.fleet[0].id
 
   policy = jsonencode({
@@ -199,8 +199,8 @@ resource "aws_iam_role_policy" "fleet_logs" {
 resource "awscc_deadline_fleet" "gpu" {
   count            = local.deadline_count
   farm_id          = local.farm_id
-  display_name     = "${local.prefix}-real2sim-gpu-fleet"
-  description      = "Linux GPU fleet (Docker add-on, ${var.fleet_gpu_runtime} driver) for Real2Sim"
+  display_name     = "${local.prefix}-simfoundry-gpu-fleet"
+  description      = "Linux GPU fleet (Docker add-on, ${var.fleet_gpu_runtime} driver) for SimFoundry"
   role_arn         = aws_iam_role.fleet[0].arn
   min_worker_count = 0
   max_worker_count = var.fleet_max_workers
@@ -228,9 +228,9 @@ resource "awscc_deadline_fleet" "gpu" {
   depends_on = [time_sleep.iam_propagation]
 }
 
-resource "awscc_deadline_queue_fleet_association" "real2sim" {
+resource "awscc_deadline_queue_fleet_association" "simfoundry" {
   count    = local.deadline_count
   farm_id  = local.farm_id
-  queue_id = awscc_deadline_queue.real2sim[0].queue_id
+  queue_id = awscc_deadline_queue.simfoundry[0].queue_id
   fleet_id = awscc_deadline_fleet.gpu[0].fleet_id
 }

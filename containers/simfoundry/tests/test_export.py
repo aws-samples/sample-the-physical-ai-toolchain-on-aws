@@ -1,8 +1,8 @@
-"""End-to-end tests for real2sim_tools/compose.py and export.py on a tiny SimFoundry-shaped scene.
+"""End-to-end tests for tools/compose.py and export.py on a tiny SimFoundry-shaped scene.
 
 Needs OpenUSD's Python bindings (no GPU, no Isaac Sim):
 
-    uv run --no-project --python 3.12 --with pytest --with pillow --with usd-core pytest containers/real2sim/tests -q
+    uv run --no-project --python 3.12 --with pytest --with pillow --with usd-core pytest containers/simfoundry/tests -q
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import pytest
 pxr = pytest.importorskip("pxr")
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 
-TOOLS = Path(__file__).resolve().parents[1] / "real2sim_tools"
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
 
 def make_asset(path: Path, model: str):

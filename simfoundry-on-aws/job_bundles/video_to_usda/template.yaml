@@ -1,13 +1,13 @@
-# Real2Sim video -> validated Isaac Sim USDA package, in one Deadline Cloud job on one GPU worker:
+# SimFoundry video -> validated Isaac Sim USDA package, in one Deadline Cloud job on one GPU worker:
 #   1. Reconstruct: SimFoundry pipeline A (+ C's smoke test) on the uploaded video   output/<scene>/
-#   2. Export:      /opt/real2sim/tools/export.py in the usd env                      output/<scene>_isaac/
-#   3. Validate:    /opt/real2sim/tools/validate_scene.py, a support-aware settle      output/<scene>_validation/
+#   2. Export:      /opt/simfoundry-tools/export.py in the usd env                      output/<scene>_isaac/
+#   3. Validate:    /opt/simfoundry-tools/validate_scene.py, a support-aware settle      output/<scene>_validation/
 #                   check of every object in Isaac Sim (reports/*.json, summary.json)
 # One task, so the 600 MB reconstruction never moves between workers.
 # The pipeline invocation is adapted from aws-deadline/deadline-cloud-samples (MIT-0); see ../../NOTICE.
 specificationVersion: jobtemplate-2023-09
 extensions: [EXPR, REDACTED_ENV_VARS]
-name: Real2Sim video to USDA (reconstruct, export, validate)
+name: SimFoundry video to USDA (reconstruct, export, validate)
 description: >-
   Runs SimFoundry pipeline A on a video with Claude on Bedrock for reasoning, Claude-grounded
   SAM 2.1 for segmentation and FLUX.1 Kontext for image edits, then a random-action rollout in
@@ -167,13 +167,13 @@ steps:
 
         # 2. Export: a self-contained Isaac Sim USDA package with relative paths.
         rm -rf "$root/${scene}_isaac"
-        mamba run -n usd python /opt/real2sim/tools/export.py \
+        mamba run -n usd python /opt/simfoundry-tools/export.py \
           --scene-dir "$root/$scene" --out "$root/${scene}_isaac"
         e_status=$?
         echo "EXPORT exit ${e_status}"
 
         # 3. Validate: support-aware settle check of every object in Isaac Sim.
-        python3 /opt/real2sim/tools/validate_scene.py \
+        python3 /opt/simfoundry-tools/validate_scene.py \
           --scene-dir "$root/$scene" --out "$root/${scene}_validation" \
           --min-pass-rate {{ Param.MinPassRate }} --drop-height {{ Param.DropHeight }}
         v_status=$?

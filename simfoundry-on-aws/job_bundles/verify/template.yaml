@@ -1,13 +1,13 @@
-# Checks a Real2Sim image on a Deadline Cloud GPU worker: the GPU's compute capability is in the
+# Checks a SimFoundry image on a Deadline Cloud GPU worker: the GPU's compute capability is in the
 # image's CUDA_ARCH_LIST, CUDA works in all four conda envs, FAISS runs a GPU search, the Bedrock
 # and SAM 2.1 hooks import, OpenUSD works, and Isaac Sim 5.1 boots headless and renders a frame.
 # Run it after every image build and on every new fleet. It takes about 5 min on a warm worker.
 specificationVersion: jobtemplate-2023-09
-name: Real2Sim verify image
+name: SimFoundry verify image
 parameterDefinitions:
 - name: DockerImage
   type: STRING
-  description: The Real2Sim image to check (`terraform output image_uri`).
+  description: The SimFoundry image to check (`terraform output image_uri`).
   userInterface:
     control: LINE_EDIT
     label: Container Image URI
@@ -32,8 +32,8 @@ steps:
       data: |
         set -euo pipefail
         echo "== image"
-        cat /real2sim-refs.txt
-        verify-real2sim --isaac
+        cat /simfoundry-refs.txt
+        verify-simfoundry --isaac
         echo "== app stage"
         SIMFOUNDRY_SEGMENTER=sam2-bedrock mamba run -n simfoundry python -c "
         from simfoundry.models import bedrock, sam_v3
@@ -43,8 +43,8 @@ steps:
         "
         mamba run -n usd python -c "from pxr import Usd, UsdUtils; print('usd-core', Usd.GetVersion())"
         test -s /opt/SimFoundry/docs/assets/example_videos/Fruits.mp4
-        echo "== real2sim tools"
-        ls /opt/real2sim/tools
-        python3 -c "import sys; sys.path.insert(0, '/opt/real2sim/tools'); import support; print('support rule:', support.supported_by((0,0,0,1,1,0.02), {'plate': (0.2,0.2,0.02,0.8,0.8,0.05)}))"
-        mamba run -n usd python /opt/real2sim/tools/export.py --help > /dev/null && echo "export.py runs in the usd env"
-        echo "Real2Sim image verified"
+        echo "== simfoundry tools"
+        ls /opt/simfoundry-tools
+        python3 -c "import sys; sys.path.insert(0, '/opt/simfoundry-tools'); import support; print('support rule:', support.supported_by((0,0,0,1,1,0.02), {'plate': (0.2,0.2,0.02,0.8,0.8,0.05)}))"
+        mamba run -n usd python /opt/simfoundry-tools/export.py --help > /dev/null && echo "export.py runs in the usd env"
+        echo "SimFoundry image verified"

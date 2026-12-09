@@ -1,6 +1,6 @@
 # SimFoundry on AWS
 
-**Real2Sim:** turn a short phone video of objects on a table into physics-ready simulation assets for Isaac Sim:
+**Real-to-sim:** turn a short phone video of objects on a table into physics-ready simulation assets for Isaac Sim:
 textured USD meshes with rigid bodies, estimated masses and convex-hull colliders, packaged as text USDA
 and checked for stability in Isaac Sim. It runs [NVlabs SimFoundry](https://github.com/NVlabs/SimFoundry)
 pipeline A on **AWS Deadline Cloud** GPU workers, with **Claude on Amazon Bedrock** for SimFoundry's
@@ -18,9 +18,9 @@ a pinned commit.
 
 | Path | Contents |
 |---|---|
-| [`../containers/real2sim/`](../containers/real2sim/) | `Dockerfile` (stages `base`, `app`), `buildspec.yml`, Bedrock and SAM 2.1 modules (`simfoundry_ext/`), `patches/`, build `scripts/`, the staged-wheel checksums (`wheels/`), the job tools (`real2sim_tools/`), unit `tests/` |
+| [`../containers/simfoundry/`](../containers/simfoundry/) | `Dockerfile` (stages `base`, `app`), `buildspec.yml`, Bedrock and SAM 2.1 modules (`simfoundry_ext/`), `patches/`, build `scripts/`, the staged-wheel checksums (`wheels/`), the job tools (`tools/`), unit `tests/` |
 | [`infra/`](infra/) | Terraform (`aws` + `awscc`): CodeBuild project, Deadline Cloud farm, queue, GPU fleet and queue environment, optional monitor, IAM, and (with `use_foundation=false`) the ECR repository and bucket |
-| [`queue_environments/docker_bedrock.yaml`](queue_environments/docker_bedrock.yaml) | Runs every task inside the Real2Sim image, passes the queue role's credentials (Bedrock), and injects a Secrets Manager secret as environment variables |
+| [`queue_environments/docker_bedrock.yaml`](queue_environments/docker_bedrock.yaml) | Runs every task inside the SimFoundry image, passes the queue role's credentials (Bedrock), and injects a Secrets Manager secret as environment variables |
 | [`job_bundles/`](job_bundles/) | `video_to_usda`, `reconstruct`, `validate_assets`, `verify`, `smoke_test` (table below) |
 | [`scripts/stage_wheels.sh`](scripts/stage_wheels.sh) | Stages the `bpy` wheel the build can't download from AWS |
 | [`scripts/build_image.sh`](scripts/build_image.sh) | Zips this repo to S3 and starts the build, when you aren't building from GitHub |
@@ -92,7 +92,7 @@ Until they're approved, `fleet_max_workers = 1` fits the defaults (1 GPU, 32 vCP
   the queue environment requires:
   ```bash
   read -rs HF_TOKEN; printf '{"HF_TOKEN":"%s"}' "$HF_TOKEN" > /tmp/hf.json
-  aws secretsmanager create-secret --name real2sim/hf-token --secret-string file:///tmp/hf.json
+  aws secretsmanager create-secret --name simfoundry/hf-token --secret-string file:///tmp/hf.json
   rm /tmp/hf.json; unset HF_TOKEN
   ```
 
@@ -112,14 +112,14 @@ terraform output
 
 | Variable | Default | Notes |
 |---|---|---|
-| `use_foundation` | `true` | `true` reads `/physical-ai/ecr/real2sim` and `/physical-ai/datasets-bucket` from the [foundation](../foundation/) component (deploy it first). `false` creates a standalone ECR repository and bucket here |
+| `use_foundation` | `true` | `true` reads `/physical-ai/ecr/simfoundry` and `/physical-ai/datasets-bucket` from the [foundation](../foundation/) component (deploy it first). `false` creates a standalone ECR repository and bucket here |
 | `source_type` | `S3` | `GITHUB`: CodeBuild clones the repo itself (a public repo needs no credentials). `S3`: `scripts/build_image.sh` uploads a zip, which works with uncommitted changes |
 | `fleet_accelerators` | `["a10g", "l4", "l40s"]` | GPUs the fleet may use. With 16–32 vCPU and 120–128 GiB this selects g5.8xlarge, gr6.4xlarge, g6.8xlarge or g6e.4xlarge |
 | `fleet_max_workers` | `4` | Limited by the quotas in step 1. The fleet scales from 0, so it costs nothing while idle |
 | `fleet_gpu_runtime` | `grid:r580` | Isaac Sim 5.1 crashes at startup on 595-series drivers |
 | `monitor_name`, `identity_center_instance_arn` | empty | Optional Deadline Cloud monitor at `https://<monitor_name>.<region>.deadlinecloud.amazonaws.com` (one per Region; needs an IAM Identity Center instance). Then add your Identity Center user to the farm, as `infra/monitor.tf` describes |
-| `hf_secret_name` | `real2sim/hf-token` | The secret the queue role may read |
-| `environment`, `project_name` | `dev`, `physical-ai` | Name prefix: `physical-ai-dev-real2sim-*` |
+| `hf_secret_name` | `simfoundry/hf-token` | The secret the queue role may read |
+| `environment`, `project_name` | `dev`, `physical-ai` | Name prefix: `physical-ai-dev-simfoundry-*` |
 
 With `use_foundation=false` it creates 22 resources, or 29 with the monitor.
 
@@ -127,7 +127,7 @@ With `use_foundation=false` it creates 22 resources, or 29 with the monitor.
 
 Stage the wheels the build can't download from AWS, once per bucket, from your workstation. SimFoundry pins
 `bpy==4.0`, which PyPI no longer has, and `download.blender.org` blocks AWS build hosts. See
-[`containers/real2sim/wheels/README.md`](../containers/real2sim/wheels/README.md).
+[`containers/simfoundry/wheels/README.md`](../containers/simfoundry/wheels/README.md).
 
 ```bash
 cd ../..   # repo root
@@ -157,9 +157,9 @@ submissions then fail with `Resource of type farm … does not exist`, add `--pr
 
 | # | Job | Command (from `simfoundry-on-aws/`) | Passes when |
 |---|---|---|---|
-| 1 | Image check | `deadline bundle submit job_bundles/verify -p DockerImage=$IMAGE` | The log ends with `Real2Sim image verified` |
+| 1 | Image check | `deadline bundle submit job_bundles/verify -p DockerImage=$IMAGE` | The log ends with `SimFoundry image verified` |
 | 2 | Smoke test | `deadline bundle submit job_bundles/smoke_test -p DockerImage=$IMAGE` | 6/6 tasks; `output/fruits/s2_da/point_cloud.ply` about 1.2 M points; five rollout videos |
-| 3 | Video → USDA | `deadline bundle submit job_bundles/video_to_usda -p DockerImage=$IMAGE -p SecretId=real2sim/hf-token -p SceneName=my -p Video=$PWD/my.mp4` | `output/my/run_status.json` all `0`; `output/my_validation/summary.json` has `"ok": true` |
+| 3 | Video → USDA | `deadline bundle submit job_bundles/video_to_usda -p DockerImage=$IMAGE -p SecretId=simfoundry/hf-token -p SceneName=my -p Video=$PWD/my.mp4` | `output/my/run_status.json` all `0`; `output/my_validation/summary.json` has `"ok": true` |
 
 Wait with `deadline job wait --job-id <id>`, and fetch the results with
 `deadline job download-output --job-id <id>`. Use `-p Segmenter=sam2-bedrock` if your Hugging Face account
@@ -184,11 +184,11 @@ reference frame, and a language model names the objects and estimates their mass
 
 ```bash
 B=$(terraform -chdir=infra output -raw bucket)
-aws ecr batch-delete-image --repository-name physical-ai/real2sim \
-  --image-ids "$(aws ecr list-images --repository-name physical-ai/real2sim --query imageIds --output json)"
+aws ecr batch-delete-image --repository-name physical-ai/simfoundry \
+  --image-ids "$(aws ecr list-images --repository-name physical-ai/simfoundry --query imageIds --output json)"
 aws s3 rm "s3://$B" --recursive
 terraform -chdir=infra destroy -var aws_region=$AWS_REGION -var use_foundation=false   # same -var values as apply
-aws secretsmanager delete-secret --secret-id real2sim/hf-token   # and rotate the token
+aws secretsmanager delete-secret --secret-id simfoundry/hf-token   # and rotate the token
 ```
 
 Terraform won't delete a non-empty ECR repository or bucket, which is why they're emptied first (with
@@ -205,7 +205,7 @@ A cold deployment in **us-west-2**, 2026-12-08: the steps above from a fresh clo
 | Step | Result |
 |---|---|
 | 3. `terraform apply` | ✅ 29 resources (with the monitor), first apply |
-| 4. `stage_wheels.sh` + build from GitHub | ✅ 1 h 33 min build + 26 min push; `9e34ebe-r2`, 50.3 GiB |
+| 4. `stage_wheels.sh` + build from GitHub | ✅ 1 h 33 min build + 26 min push; 50.3 GiB |
 | 6.1 `verify` | ✅ 20 min, cold worker |
 | 6.2 `smoke_test` | ✅ 6/6 tasks, 22 min |
 | 6.3 `video_to_usda`, Fruits (SimFoundry's example) | ✅ 1 h 20 min; 6 objects, **6/6** pass (two plates, banana, apple, orange, pear) |
@@ -253,5 +253,5 @@ evaluation, and keep the image in a private ECR repository.** See [`NOTICE`](NOT
 
 ```bash
 uv run --no-project --python 3.12 --with pytest --with pillow --with usd-core \
-  pytest containers/real2sim/tests -q
+  pytest containers/simfoundry/tests -q
 ```

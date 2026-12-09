@@ -19,7 +19,7 @@ variable "project_name" {
 variable "use_foundation" {
   description = <<-EOT
     true: read the ECR repository and datasets bucket from the foundation component through SSM
-    (/<project_name>/ecr/real2sim and /<project_name>/datasets-bucket), as the other components do.
+    (/<project_name>/ecr/simfoundry and /<project_name>/datasets-bucket), as the other components do.
     false: create a standalone ECR repository and bucket here, for accounts without foundation.
   EOT
   type        = bool
@@ -29,7 +29,7 @@ variable "use_foundation" {
 variable "image_tag" {
   description = "Image tag the CodeBuild project pushes by default (SimFoundry commit + recipe revision)"
   type        = string
-  default     = "9e34ebe-r2"
+  default     = "9e34ebe-r3"
 }
 
 variable "build_timeout_minutes" {
@@ -111,7 +111,7 @@ variable "hf_secret_name" {
     create it; jobs pass it with -p SecretId=<name>.
   EOT
   type        = string
-  default     = "real2sim/hf-token"
+  default     = "simfoundry/hf-token"
 }
 
 variable "bedrock_model_ids" {

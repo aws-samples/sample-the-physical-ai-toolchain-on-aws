@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Stage the wheels the image build can't download from AWS (bpy 4.0; see
-# containers/real2sim/wheels/README.md): download each one listed in SHA256SUMS from its upstream URL,
+# containers/simfoundry/wheels/README.md): download each one listed in SHA256SUMS from its upstream URL,
 # check it, and upload it to the component bucket. Run it once per bucket, from a workstation.
 #
 #   AWS_REGION=us-west-2 simfoundry-on-aws/scripts/stage_wheels.sh
 set -euo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-WHEELS="${REPO_ROOT}/containers/real2sim/wheels"
+WHEELS="${REPO_ROOT}/containers/simfoundry/wheels"
 : "${AWS_REGION:?set AWS_REGION to the region simfoundry-on-aws/infra was applied in}"
 DEST=$(terraform -chdir="${REPO_ROOT}/simfoundry-on-aws/infra" output -raw wheels_s3_uri)
 

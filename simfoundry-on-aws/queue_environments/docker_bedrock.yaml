@@ -1,5 +1,5 @@
-# Real2Sim queue environment: Docker on a Deadline Cloud service-managed fleet (Docker software
-# add-on, rootless Docker) plus what Real2Sim jobs need inside the container:
+# SimFoundry queue environment: Docker on a Deadline Cloud service-managed fleet (Docker software
+# add-on, rootless Docker) plus what SimFoundry jobs need inside the container:
 #   - DockerImage: the image every task runs in (pulled from Amazon ECR with the queue role)
 #   - the queue role's AWS credentials, refreshed during the session (Claude on Amazon Bedrock)
 #   - SecretId: a Secrets Manager secret holding a JSON object of environment variables,

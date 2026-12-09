@@ -1,11 +1,11 @@
-"""Unit tests for real2sim_tools/support.py (pure Python, no USD or Isaac Sim needed)."""
+"""Unit tests for tools/support.py (pure Python, no USD or Isaac Sim needed)."""
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    "support", Path(__file__).resolve().parents[1] / "real2sim_tools" / "support.py")
+    "support", Path(__file__).resolve().parents[1] / "tools" / "support.py")
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
 

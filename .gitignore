@@ -76,8 +76,8 @@ notebooks/lab4/.env
 # SageMaker local credentials, caches and execution evidence (runner is in scripts/local/).
 local-dev/
 
-# Real2Sim job outputs downloaded by the Deadline CLI (reconstructions, reports, images)
+# SimFoundry job outputs downloaded by the Deadline CLI (reconstructions, reports, images)
 simfoundry-on-aws/**/output/
 
-# Staged wheels for the Real2Sim image build (see containers/real2sim/wheels/README.md)
-containers/real2sim/wheels/*.whl
+# Staged wheels for the SimFoundry image build (see containers/simfoundry/wheels/README.md)
+containers/simfoundry/wheels/*.whl

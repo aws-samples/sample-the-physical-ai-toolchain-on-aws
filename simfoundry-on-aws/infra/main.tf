@@ -5,23 +5,23 @@ locals {
   region     = var.aws_region
   prefix     = "${var.project_name}-${var.environment}"
 
-  ecr_repo_url = var.use_foundation ? data.aws_ssm_parameter.real2sim_ecr[0].value : aws_ecr_repository.real2sim[0].repository_url
-  ecr_repo_arn = "arn:aws:ecr:${local.region}:${local.account_id}:repository/${var.project_name}/real2sim"
-  bucket       = var.use_foundation ? data.aws_ssm_parameter.datasets_bucket[0].value : aws_s3_bucket.real2sim[0].bucket
+  ecr_repo_url = var.use_foundation ? data.aws_ssm_parameter.simfoundry_ecr[0].value : aws_ecr_repository.simfoundry[0].repository_url
+  ecr_repo_arn = "arn:aws:ecr:${local.region}:${local.account_id}:repository/${var.project_name}/simfoundry"
+  bucket       = var.use_foundation ? data.aws_ssm_parameter.datasets_bucket[0].value : aws_s3_bucket.simfoundry[0].bucket
 
   # CodeBuild reads the repo source zip from here (see scripts/build_image.sh).
-  source_key = "real2sim/codebuild-source/source.zip"
-  # Staged wheels the build can't download from AWS (see containers/real2sim/wheels/README.md).
-  wheels_prefix = "real2sim/wheels/"
+  source_key = "simfoundry/codebuild-source/source.zip"
+  # Staged wheels the build can't download from AWS (see containers/simfoundry/wheels/README.md).
+  wheels_prefix = "simfoundry/wheels/"
 }
 
 # =============================================================================
 # SHARED RESOURCES: FROM FOUNDATION (SSM), OR STANDALONE
 # =============================================================================
 
-data "aws_ssm_parameter" "real2sim_ecr" {
+data "aws_ssm_parameter" "simfoundry_ecr" {
   count = var.use_foundation ? 1 : 0
-  name  = "/${var.project_name}/ecr/real2sim"
+  name  = "/${var.project_name}/ecr/simfoundry"
 }
 
 data "aws_ssm_parameter" "datasets_bucket" {
@@ -29,17 +29,17 @@ data "aws_ssm_parameter" "datasets_bucket" {
   name  = "/${var.project_name}/datasets-bucket"
 }
 
-resource "aws_ecr_repository" "real2sim" {
+resource "aws_ecr_repository" "simfoundry" {
   count                = var.use_foundation ? 0 : 1
-  name                 = "${var.project_name}/real2sim"
+  name                 = "${var.project_name}/simfoundry"
   image_tag_mutability = "MUTABLE"
   image_scanning_configuration { scan_on_push = true }
   encryption_configuration { encryption_type = "AES256" }
 }
 
-resource "aws_ecr_lifecycle_policy" "real2sim" {
+resource "aws_ecr_lifecycle_policy" "simfoundry" {
   count      = var.use_foundation ? 0 : 1
-  repository = aws_ecr_repository.real2sim[0].name
+  repository = aws_ecr_repository.simfoundry[0].name
   policy = jsonencode({
     rules = [{
       rulePriority = 1
@@ -50,37 +50,37 @@ resource "aws_ecr_lifecycle_policy" "real2sim" {
   })
 }
 
-resource "aws_s3_bucket" "real2sim" {
+resource "aws_s3_bucket" "simfoundry" {
   count  = var.use_foundation ? 0 : 1
-  bucket = "${local.prefix}-real2sim-${local.account_id}"
+  bucket = "${local.prefix}-simfoundry-${local.account_id}"
 }
 
-resource "aws_s3_bucket_public_access_block" "real2sim" {
+resource "aws_s3_bucket_public_access_block" "simfoundry" {
   count                   = var.use_foundation ? 0 : 1
-  bucket                  = aws_s3_bucket.real2sim[0].id
+  bucket                  = aws_s3_bucket.simfoundry[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "real2sim" {
+resource "aws_s3_bucket_server_side_encryption_configuration" "simfoundry" {
   count  = var.use_foundation ? 0 : 1
-  bucket = aws_s3_bucket.real2sim[0].id
+  bucket = aws_s3_bucket.simfoundry[0].id
   rule {
     apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
   }
 }
 
-resource "aws_s3_bucket_ownership_controls" "real2sim" {
+resource "aws_s3_bucket_ownership_controls" "simfoundry" {
   count  = var.use_foundation ? 0 : 1
-  bucket = aws_s3_bucket.real2sim[0].id
+  bucket = aws_s3_bucket.simfoundry[0].id
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-resource "aws_s3_bucket_policy" "real2sim_tls" {
+resource "aws_s3_bucket_policy" "simfoundry_tls" {
   count  = var.use_foundation ? 0 : 1
-  bucket = aws_s3_bucket.real2sim[0].id
+  bucket = aws_s3_bucket.simfoundry[0].id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -88,24 +88,24 @@ resource "aws_s3_bucket_policy" "real2sim_tls" {
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:*"
-      Resource  = [aws_s3_bucket.real2sim[0].arn, "${aws_s3_bucket.real2sim[0].arn}/*"]
+      Resource  = [aws_s3_bucket.simfoundry[0].arn, "${aws_s3_bucket.simfoundry[0].arn}/*"]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
 }
 
 # =============================================================================
-# CODEBUILD: REAL2SIM CONTAINER (containers/real2sim)
+# CODEBUILD: SIMFOUNDRY CONTAINER (containers/simfoundry)
 # =============================================================================
 
 resource "aws_cloudwatch_log_group" "codebuild" {
-  name              = "/aws/codebuild/${local.prefix}-real2sim-build"
+  name              = "/aws/codebuild/${local.prefix}-simfoundry-build"
   retention_in_days = 30
 }
 
-resource "aws_codebuild_project" "real2sim" {
-  name          = "${local.prefix}-real2sim-build"
-  description   = "Build the Real2Sim (SimFoundry) container from containers/real2sim and push it to ECR"
+resource "aws_codebuild_project" "simfoundry" {
+  name          = "${local.prefix}-simfoundry-build"
+  description   = "Build the SimFoundry container from containers/simfoundry and push it to ECR"
   service_role  = aws_iam_role.codebuild.arn
   build_timeout = var.build_timeout_minutes
 
@@ -140,7 +140,7 @@ resource "aws_codebuild_project" "real2sim" {
     type            = var.source_type
     location        = var.source_type == "GITHUB" ? var.github_repo_url : "${local.bucket}/${local.source_key}"
     git_clone_depth = var.source_type == "GITHUB" ? 1 : null
-    buildspec       = "containers/real2sim/buildspec.yml"
+    buildspec       = "containers/simfoundry/buildspec.yml"
   }
   source_version = var.source_type == "GITHUB" ? var.github_branch : null
 
@@ -156,7 +156,7 @@ resource "aws_codebuild_project" "real2sim" {
 # =============================================================================
 
 resource "aws_iam_role" "codebuild" {
-  name = "${local.prefix}-real2sim-codebuild-role"
+  name = "${local.prefix}-simfoundry-codebuild-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -170,7 +170,7 @@ resource "aws_iam_role" "codebuild" {
 }
 
 resource "aws_iam_role_policy" "codebuild" {
-  name = "${local.prefix}-real2sim-codebuild-policy"
+  name = "${local.prefix}-simfoundry-codebuild-policy"
   role = aws_iam_role.codebuild.id
 
   policy = jsonencode({

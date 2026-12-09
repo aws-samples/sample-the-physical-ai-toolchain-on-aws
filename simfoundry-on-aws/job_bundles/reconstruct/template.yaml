@@ -1,10 +1,10 @@
-# Real2Sim reconstruct: SimFoundry pipeline A (+ C's random-action smoke test) on an uploaded video,
+# SimFoundry reconstruct: SimFoundry pipeline A (+ C's random-action smoke test) on an uploaded video,
 # on one GPU worker, with Claude on Amazon Bedrock and FLUX.1 Kontext. Output: output/<SceneName>/.
 # For the full video -> validated Isaac Sim USDA package in one job, use ../video_to_usda.
 # The pipeline invocation is adapted from aws-deadline/deadline-cloud-samples (MIT-0); see ../../NOTICE.
 specificationVersion: jobtemplate-2023-09
 extensions: [EXPR, REDACTED_ENV_VARS]
-name: Real2Sim reconstruct (SimFoundry pipeline A, Bedrock + FLUX)
+name: SimFoundry reconstruct (SimFoundry pipeline A, Bedrock + FLUX)
 description: >-
   Runs SimFoundry pipeline A on a video with Claude on Bedrock for reasoning, Claude-grounded
   SAM 2.1 for segmentation and FLUX.1 Kontext for image edits, then a random-action rollout in

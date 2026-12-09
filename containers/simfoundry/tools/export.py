@@ -4,8 +4,8 @@
 In the image it runs in the `usd` env (the video_to_usda bundle does this); locally it needs OpenUSD's
 Python bindings, for example:
 
-    mamba run -n usd python /opt/real2sim/tools/export.py --scene-dir output/bottle --out bottle_isaac
-    uv run --no-project --python 3.12 --with usd-core python containers/real2sim/real2sim_tools/export.py \
+    mamba run -n usd python /opt/simfoundry-tools/export.py --scene-dir output/bottle --out bottle_isaac
+    uv run --no-project --python 3.12 --with usd-core python containers/simfoundry/tools/export.py \
         --scene-dir output/bottle --out bottle_isaac
 
 It writes:

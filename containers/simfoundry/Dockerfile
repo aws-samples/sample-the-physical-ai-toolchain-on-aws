@@ -1,4 +1,4 @@
-# Real2Sim image: NVlabs SimFoundry (pipeline A: video -> physics-ready simulation assets) with
+# SimFoundry image: NVlabs SimFoundry (pipeline A: video -> physics-ready simulation assets) with
 # Isaac Sim 5.1 and OmniGibson, Claude on Amazon Bedrock for SimFoundry's language-model calls, and
 # OpenUSD tools for exporting Isaac Sim USDA packages. Every file this build uses is in this
 # folder; the only source it clones is upstream SimFoundry at a pinned commit.
@@ -10,9 +10,9 @@
 #
 # The build needs no GPU but needs about 250 GB of Docker storage: use CodeBuild
 # BUILD_GENERAL1_2XLARGE (buildspec.yml), or a linux/amd64 host with that much disk:
-#   docker build --platform linux/amd64 -t real2sim:dev containers/real2sim
+#   docker build --platform linux/amd64 -t simfoundry:dev containers/simfoundry
 # Check on a GPU host:
-#   docker run --rm --gpus all real2sim:dev verify-real2sim --isaac
+#   docker run --rm --gpus all simfoundry:dev verify-simfoundry --isaac
 #
 # Licences: building accepts the NVIDIA Omniverse License Agreement and the BEHAVIOR-1K dataset
 # terms. Some baked weights (Hunyuan3D-2.1, FoundationPose, FoundationStereo) are licensed for
@@ -126,8 +126,8 @@ RUN CONDA_OVERRIDE_CUDA=12.8 MAX_JOBS="${MAX_JOBS}" with-pypi-cutoff "${PYPI_CUT
 
 # bpy==4.0, which install_hunyuan.sh pins, is gone from PyPI, and download.blender.org blocks AWS
 # build hosts, so the wheel is staged in wheels/ (see wheels/README.md) and bind-mounted, not copied.
-RUN --mount=type=bind,source=wheels,target=/opt/real2sim-wheels \
-    PIP_FIND_LINKS=/opt/real2sim-wheels \
+RUN --mount=type=bind,source=wheels,target=/opt/simfoundry-wheels \
+    PIP_FIND_LINKS=/opt/simfoundry-wheels \
     CONDA_OVERRIDE_CUDA=12.8 MAX_JOBS="${MAX_JOBS}" with-pypi-cutoff "${PYPI_CUTOFF}" \
         bash "${SIMFOUNDRY_ROOT}/scripts/installation/install_hunyuan.sh" \
         --project-root "${SIMFOUNDRY_ROOT}" --env-name hunyuan --default \
@@ -190,8 +190,8 @@ ENV HF_HOME=/opt/simfoundry-cache/huggingface \
     PYTHONUNBUFFERED=1
 RUN mkdir -p "${HF_HOME}" && chmod -R a+rwX /opt/simfoundry-cache
 
-COPY scripts/verify.sh /usr/local/bin/verify-real2sim
-RUN chmod 0755 /usr/local/bin/verify-real2sim
+COPY scripts/verify.sh /usr/local/bin/verify-simfoundry
+RUN chmod 0755 /usr/local/bin/verify-simfoundry
 
 # Record what was baked in, for provenance. The deps/ commits are read from the checkouts
 # rather than the installers, so they show what was actually built.
@@ -208,10 +208,10 @@ RUN { \
         for env in simfoundry hunyuan any6d da3; do \
             echo "torch_${env}=$(mamba run -n "${env}" python -c 'import torch; print(torch.__version__)')"; \
         done; \
-    } > /real2sim-refs.txt
+    } > /simfoundry-refs.txt
 
 WORKDIR /opt/SimFoundry
-CMD ["cat", "/real2sim-refs.txt"]
+CMD ["cat", "/simfoundry-refs.txt"]
 
 # ---------------------------------------------------------------------------------------------
 FROM base AS app
@@ -238,11 +238,11 @@ RUN mamba create -y -n usd python=3.12 "pip<25.3" \
     && mamba run -n usd python -c "from pxr import Usd, UsdUtils; print('usd-core', Usd.GetVersion())" \
     && mamba clean -afy
 
-# Real2Sim's own tools (compose, export, support-aware settle check, validate every object), run by
+# SimFoundry's own tools (compose, export, support-aware settle check, validate every object), run by
 # the video_to_usda and validate_assets job bundles. compose/validate use the standard library;
 # export runs in the usd env; settle_check runs in the simfoundry env (Isaac Sim).
-COPY real2sim_tools/ /opt/real2sim/tools/
-RUN chmod -R a+rX /opt/real2sim
+COPY tools/ /opt/simfoundry-tools/
+RUN chmod -R a+rX /opt/simfoundry-tools
 
 # Defaults: Bedrock for reasoning calls, SAM 3 for segmentation (jobs pick sam2-bedrock if they
 # have no SAM 3 access). xformers 0.0.30 refuses the env's flash-attn 2.8.3 on import, which
@@ -261,10 +261,10 @@ from simfoundry.models.vlm import FLUX1; \
 assert FLUX1.VERSIONS['FLUX.1-Kontext-dev'] is not None, 'FluxKontextPipeline failed to import'; \
 assert sam_v3.SAM3.__name__ == sam_v3_gmask.SAM3.__name__ == 'SAM2Grounded'; \
 assert bedrock.bedrock_enabled(); print('bedrock + sam2 hooks active, FLUX importable')" \
-    && python3 -c "import ast,sys; [ast.parse(open('/opt/real2sim/tools/'+f).read()) for f in ('compose.py','export.py','settle_check.py','support.py','validate_scene.py')]" \
-    && echo "app=bedrock,sam2.1,usd-core,real2sim_tools" >> /real2sim-refs.txt
+    && python3 -c "import ast,sys; [ast.parse(open('/opt/simfoundry-tools/'+f).read()) for f in ('compose.py','export.py','settle_check.py','support.py','validate_scene.py')]" \
+    && echo "app=bedrock,sam2.1,usd-core,tools" >> /simfoundry-refs.txt
 
 WORKDIR /opt/SimFoundry
 # No ENTRYPOINT: Deadline Cloud's Docker queue environment runs each job command as an argv
 # inside the running container.
-CMD ["cat", "/real2sim-refs.txt"]
+CMD ["cat", "/simfoundry-refs.txt"]

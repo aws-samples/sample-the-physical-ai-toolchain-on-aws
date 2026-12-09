@@ -1,9 +1,9 @@
-# Real2Sim validate assets: settle-check every object of an existing SimFoundry reconstruction in
+# SimFoundry validate assets: settle-check every object of an existing SimFoundry reconstruction in
 # Isaac Sim, and optionally export it as an Isaac Sim USDA package. Use it to re-validate a scene that
 # ../reconstruct produced, or after changing settle-check settings. ../video_to_usda does this too.
 specificationVersion: jobtemplate-2023-09
 extensions: [EXPR]
-name: Real2Sim validate assets
+name: SimFoundry validate assets
 parameterDefinitions:
 # Read by the queue's Docker environment, which runs every task inside this image.
 - name: DockerImage
@@ -58,9 +58,9 @@ steps:
         mkdir -p "$out"
         if [ {{ repr_sh(Param.Export) }} = true ]; then
           rm -rf "$out/${name}_isaac"
-          mamba run -n usd python /opt/real2sim/tools/export.py --scene-dir "$scene_dir" --out "$out/${name}_isaac" || exit 1
+          mamba run -n usd python /opt/simfoundry-tools/export.py --scene-dir "$scene_dir" --out "$out/${name}_isaac" || exit 1
         fi
-        python3 /opt/real2sim/tools/validate_scene.py --scene-dir "$scene_dir" --out "$out/${name}_validation" \
+        python3 /opt/simfoundry-tools/validate_scene.py --scene-dir "$scene_dir" --out "$out/${name}_validation" \
           --min-pass-rate {{ Param.MinPassRate }} --drop-height {{ Param.DropHeight }}
         status=$?
         rm -rf "$out/${name}_validation/work"/*/scene_physics.usda

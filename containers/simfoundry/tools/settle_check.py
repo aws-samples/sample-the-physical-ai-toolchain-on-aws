@@ -1,8 +1,8 @@
-"""Settle check for physics-ready USD assets in Isaac Sim (Real2Sim's Validate step).
+"""Settle check for physics-ready USD assets in Isaac Sim (SimFoundry's Validate step).
 
-Run with Isaac Sim's Python (the `simfoundry` env in the Real2Sim image):
+Run with Isaac Sim's Python (the `simfoundry` env in the SimFoundry image):
 
-    mamba run -n simfoundry python /opt/real2sim/tools/settle_check.py --scene scene.usda \
+    mamba run -n simfoundry python /opt/simfoundry-tools/settle_check.py --scene scene.usda \
         --box-name yellow_banana --out out/ --headless --static-prefixes Floor --support-prefixes Floor \
         --drop-height=0.03 --rest-check=pose --support-aware
 

@@ -2,7 +2,7 @@
 # Adapted from aws-deadline/deadline-cloud-samples (MIT-0); see simfoundry-on-aws/NOTICE.
 # Checks the image on a GPU host, which docker build cannot do.
 #
-# Usage: verify-real2sim [--isaac]
+# Usage: verify-simfoundry [--isaac]
 #   --isaac   Also boot Isaac Sim headless and render one frame. It takes about a minute.
 set -euo pipefail
 
@@ -15,7 +15,7 @@ nvidia-smi --query-gpu=name,memory.total,driver_version,compute_cap --format=csv
 
 # The CUDA extensions were compiled for a fixed arch list. A GPU outside it fails on its
 # first kernel launch, so say so up front.
-built_archs="$(sed -n 's/^cuda_arch_list=//p' /real2sim-refs.txt)"
+built_archs="$(sed -n 's/^cuda_arch_list=//p' /simfoundry-refs.txt)"
 while read -r cap; do
   if [[ ";${built_archs};" != *";${cap};"* ]]; then
     echo "ERROR: GPU compute capability ${cap} is not in the image's CUDA_ARCH_LIST (${built_archs})." >&2
@@ -74,4 +74,4 @@ app.close()
 '
 fi
 
-echo "verify-real2sim passed"
+echo "verify-simfoundry passed"

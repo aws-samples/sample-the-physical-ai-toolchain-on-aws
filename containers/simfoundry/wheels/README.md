@@ -9,7 +9,7 @@ SimFoundry's `install_hunyuan.sh` (at the pinned commit) runs `pip install bpy==
   challenge ("Just a moment..."), so pip sees no files there either.
 
 So the wheel is staged: `simfoundry-on-aws/scripts/stage_wheels.sh` downloads it from a workstation, checks
-it against `SHA256SUMS`, and uploads it to the component bucket under `real2sim/wheels/`.
+it against `SHA256SUMS`, and uploads it to the component bucket under `simfoundry/wheels/`.
 `buildspec.yml` copies it back here and checks it again. The Dockerfile bind-mounts this folder into the
 `hunyuan` env install with `PIP_FIND_LINKS`, so the unmodified installer finds `bpy==4.0` locally and the
 wheel isn't added as an image layer.

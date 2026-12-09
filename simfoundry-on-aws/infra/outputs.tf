@@ -1,5 +1,5 @@
 output "ecr_repository_url" {
-  description = "ECR repository the Real2Sim image is pushed to"
+  description = "ECR repository the SimFoundry image is pushed to"
   value       = local.ecr_repo_url
 }
 
@@ -14,8 +14,8 @@ output "bucket" {
 }
 
 output "codebuild_project" {
-  description = "CodeBuild project that builds containers/real2sim"
-  value       = aws_codebuild_project.real2sim.name
+  description = "CodeBuild project that builds containers/simfoundry"
+  value       = aws_codebuild_project.simfoundry.name
 }
 
 output "codebuild_source_location" {
@@ -35,12 +35,12 @@ output "codebuild_log_group" {
 
 output "farm_id" {
   description = "Deadline Cloud farm (deadline config set defaults.farm_id)"
-  value       = var.enable_deadline ? awscc_deadline_farm.real2sim[0].farm_id : null
+  value       = var.enable_deadline ? awscc_deadline_farm.simfoundry[0].farm_id : null
 }
 
 output "queue_id" {
   description = "Deadline Cloud queue (deadline config set defaults.queue_id)"
-  value       = var.enable_deadline ? awscc_deadline_queue.real2sim[0].queue_id : null
+  value       = var.enable_deadline ? awscc_deadline_queue.simfoundry[0].queue_id : null
 }
 
 output "fleet_id" {
@@ -55,5 +55,5 @@ output "wheels_s3_uri" {
 
 output "monitor_url" {
   description = "Deadline Cloud monitor URL (when monitor_name is set)"
-  value       = local.monitor_count == 1 ? awscc_deadline_monitor.real2sim[0].url : null
+  value       = local.monitor_count == 1 ? awscc_deadline_monitor.simfoundry[0].url : null
 }

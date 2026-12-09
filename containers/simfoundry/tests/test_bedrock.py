@@ -1,6 +1,6 @@
 """Unit tests for simfoundry_ext/bedrock.py. They need Pillow and pytest, not AWS or a GPU:
 
-    uv run --no-project --with pytest --with pillow pytest containers/real2sim/tests -q
+    uv run --no-project --with pytest --with pillow pytest containers/simfoundry/tests -q
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def bedrock(monkeypatch):
     for var in ("SIMFOUNDRY_VLM_BACKEND", "SIMFOUNDRY_BEDROCK_MODEL", "SIMFOUNDRY_BEDROCK_FAST_MODEL",
                 "SIMFOUNDRY_BEDROCK_MAX_TOKENS", "SIMFOUNDRY_BEDROCK_REGION"):
         monkeypatch.delenv(var, raising=False)
-    spec = importlib.util.spec_from_file_location("real2sim_bedrock_under_test", MODULE)
+    spec = importlib.util.spec_from_file_location("simfoundry_bedrock_under_test", MODULE)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod._holder = holder

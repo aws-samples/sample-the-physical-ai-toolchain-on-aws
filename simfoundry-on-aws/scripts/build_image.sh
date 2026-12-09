@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zip this repo, upload it as the CodeBuild source, and start the Real2Sim image build.
+# Zip this repo, upload it as the CodeBuild source, and start the SimFoundry image build.
 #
 #   AWS_REGION=us-west-2 simfoundry-on-aws/scripts/build_image.sh [--wait] [IMAGE_TAG]
 #

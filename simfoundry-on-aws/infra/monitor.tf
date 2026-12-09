@@ -13,7 +13,7 @@ locals {
 
 resource "aws_iam_role" "monitor" {
   count = local.monitor_count
-  name  = "${local.prefix}-real2sim-monitor-role"
+  name  = "${local.prefix}-simfoundry-monitor-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -39,7 +39,7 @@ resource "time_sleep" "monitor_role_propagation" {
   depends_on      = [aws_iam_role_policy_attachment.monitor]
 }
 
-resource "awscc_deadline_monitor" "real2sim" {
+resource "awscc_deadline_monitor" "simfoundry" {
   count                        = local.monitor_count
   display_name                 = var.monitor_name
   subdomain                    = var.monitor_name
