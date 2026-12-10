@@ -1,0 +1,69 @@
+# SimFoundry validate assets: settle-check every object of an existing SimFoundry reconstruction in
+# Isaac Sim, and optionally export it as an Isaac Sim USDA package. Use it to re-validate a scene that
+# ../reconstruct produced, or after changing settle-check settings. ../video_to_usda does this too.
+specificationVersion: jobtemplate-2023-09
+extensions: [EXPR]
+name: SimFoundry validate assets
+parameterDefinitions:
+# Read by the queue's Docker environment, which runs every task inside this image.
+- name: DockerImage
+  type: STRING
+  userInterface:
+    control: LINE_EDIT
+    label: Container Image URI
+- name: ReconstructedScene
+  type: PATH
+  objectType: DIRECTORY
+  dataFlow: IN
+  description: A scene folder from ../reconstruct (output/<SceneName>), with s13_usd/ and s14_og/.
+- name: Export
+  type: STRING
+  default: "true"
+  allowedValues: ["true", "false"]
+  description: Also write the Isaac Sim USDA package (<scene>_isaac).
+- name: MinPassRate
+  type: FLOAT
+  default: 0.9
+- name: DropHeight
+  type: FLOAT
+  default: 0.03
+- name: OutputDir
+  type: PATH
+  objectType: DIRECTORY
+  dataFlow: OUT
+  default: ./output
+steps:
+- name: Validate
+  hostRequirements:
+    amounts:
+    - name: amount.worker.gpu
+      min: 1
+    # Isaac Sim needs commit headroom under the service-managed fleets' strict overcommit.
+    - name: amount.worker.memory
+      min: 60000
+  script:
+    actions:
+      onRun:
+        command: bash
+        args: ["{{ Task.File.Run }}"]
+        timeout: 7200
+    embeddedFiles:
+    - name: Run
+      type: TEXT
+      data: |
+        set -uo pipefail
+        scene_dir={{ repr_sh(Param.ReconstructedScene) }}
+        name=$(basename "$scene_dir")
+        out={{ repr_sh(Param.OutputDir) }}
+        mkdir -p "$out"
+        if [ {{ repr_sh(Param.Export) }} = true ]; then
+          rm -rf "$out/${name}_isaac"
+          mamba run -n usd python /opt/simfoundry-tools/export.py --scene-dir "$scene_dir" --out "$out/${name}_isaac" || exit 1
+        fi
+        python3 /opt/simfoundry-tools/validate_scene.py --scene-dir "$scene_dir" --out "$out/${name}_validation" \
+          --min-pass-rate {{ Param.MinPassRate }} --drop-height {{ Param.DropHeight }}
+        status=$?
+        rm -rf "$out/${name}_validation/work"/*/scene_physics.usda
+        # 2 means the pass rate is below MinPassRate: the reports still upload, and summary.json says why.
+        [ "$status" = 1 ] && exit 1
+        exit 0
