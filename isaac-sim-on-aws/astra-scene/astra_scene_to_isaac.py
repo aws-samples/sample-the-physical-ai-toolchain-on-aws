@@ -12,6 +12,19 @@ closed-loop test uses), and steps physics for --settle-seconds. The box must com
 rest on the table, so the check fails if it falls, sinks, or slides. It then saves the
 composed stage as scene_physics.usda plus a spectator image, and prints one
 ASTRA_ISAAC_REPORT JSON line.
+
+To test with a SimReady asset instead of the generated box, add --simready-asset
+(downloaded once from the nvidia/simready-assets dataset on Hugging Face) or --box-usd
+(a local SimReady USD):
+
+    /opt/IsaacSim/python.sh astra_scene_to_isaac.py --scene ~/astra-scene/out/scene.usdc \
+        --out ~/astra-scene/out --simready-asset box_cube_a01 [--headless]
+
+The generated box is hidden, and the SimReady asset is placed over the same spot,
+--drop-height above the table, with its own mass and its PhysX physics variant. Its
+colliders are switched to convex hulls (--box-collider asset keeps the asset's own),
+because the asset's SDF collider stopped well above the table in testing. The same
+rest check runs, and the stage is saved as scene_physics_simready.usda.
 """
 from __future__ import annotations
 
@@ -30,7 +43,19 @@ parser.add_argument("--box-name", default="Box")
 parser.add_argument("--box-mass", type=float, default=0.15)
 parser.add_argument("--friction", type=float, default=1.0)
 parser.add_argument("--no-robot", action="store_true", help="skip adding the G1")
+parser.add_argument("--simready-asset", default=None,
+                    help="SimReady asset folder in nvidia/simready-assets (e.g. box_cube_a01) to use as the box")
+parser.add_argument("--simready-dir", default=os.path.expanduser("~/astra-scene/simready"),
+                    help="where --simready-asset is downloaded")
+parser.add_argument("--box-usd", default=None, help="local SimReady USD to use as the box")
+parser.add_argument("--drop-height", type=float, default=0.10,
+                    help="start height of the SimReady box above the table, in meters")
+parser.add_argument("--box-collider", choices=("convexHull", "asset"), default="convexHull",
+                    help="collider approximation for the SimReady box")
 args = parser.parse_args()
+if args.simready_asset and args.box_usd:
+    parser.error("use --simready-asset or --box-usd, not both")
+SIMREADY = bool(args.simready_asset or args.box_usd)
 
 from isaacsim import SimulationApp  # noqa: E402
 
@@ -41,6 +66,8 @@ import numpy as np  # noqa: E402
 
 SCENE = "/World/AstraScene"
 ROBOT = "/World/G1"
+SIMREADY_BOX = "/World/SimReadyBox"
+SIMREADY_REPO = "nvidia/simready-assets"
 BASE_HEIGHT = 0.7923
 STATIC_PREFIXES = ("Floor", "TableTop", "TableLeg")
 report = {"ok": False, "error": None, "scene": os.path.abspath(args.scene)}
@@ -78,6 +105,8 @@ def add_physics(stage):
             box = prim
         if not prim.IsA(UsdGeom.Mesh):
             continue
+        if name == args.box_name and SIMREADY:
+            continue  # the SimReady asset replaces the generated box
         if name == args.box_name:
             UsdPhysics.CollisionAPI.Apply(prim)
             UsdPhysics.MeshCollisionAPI.Apply(prim).CreateApproximationAttr("convexHull")
@@ -92,9 +121,80 @@ def add_physics(stage):
 
     if box is None:
         raise RuntimeError(f"no prim named {args.box_name!r} under {SCENE}")
-    UsdPhysics.RigidBodyAPI.Apply(box)
-    UsdPhysics.MassAPI.Apply(box).CreateMassAttr(args.box_mass)
+    if not SIMREADY:
+        UsdPhysics.RigidBodyAPI.Apply(box)
+        UsdPhysics.MassAPI.Apply(box).CreateMassAttr(args.box_mass)
     return box, static
+
+
+def simready_usd_path():
+    """Local root USD of the SimReady asset, downloading --simready-asset on first use."""
+    if args.box_usd:
+        path = os.path.abspath(os.path.expanduser(args.box_usd))
+        if not os.path.isfile(path):
+            raise RuntimeError(f"--box-usd not found: {path}")
+        return path
+    name = args.simready_asset
+    folder = os.path.join(args.simready_dir, name)
+    index = os.path.join(folder, ".metadata", "com.nvidia.simready.root_usds.json")
+    if not os.path.isfile(index):
+        try:
+            from huggingface_hub import snapshot_download
+        except ImportError as exc:
+            raise RuntimeError("huggingface_hub is missing; run: "
+                               "/opt/IsaacSim/python.sh -m pip install huggingface_hub") from exc
+        print(f"ASTRA_ISAAC_DOWNLOAD {SIMREADY_REPO}/{name} -> {folder}", flush=True)
+        snapshot_download(SIMREADY_REPO, repo_type="dataset", allow_patterns=[f"{name}/*"],
+                          local_dir=args.simready_dir)
+    if not os.path.isfile(index):
+        raise RuntimeError(f"{name!r} is not a SimReady asset folder in {SIMREADY_REPO}")
+    with open(index) as f:
+        return os.path.join(folder, json.load(f)["entries"][0])
+
+
+def add_simready_box(stage, generated_box):
+    """Hide the generated box and put the SimReady asset over the same spot."""
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    asset = simready_usd_path()
+    old = world_range(generated_box)
+    generated_box.SetActive(False)
+
+    root = stage.DefinePrim(SIMREADY_BOX, "Xform")
+    root.GetReferences().AddReference(asset)
+    if root.GetVariantSets().HasVariantSet("PhysX"):
+        root.GetVariantSet("PhysX").SetVariantSelection("Enabled")
+    # Instanced prims can't be edited, and the collider override below needs to edit them.
+    while True:
+        inst = next((p for p in Usd.PrimRange(root) if p.IsInstance()), None)
+        if inst is None:
+            break
+        inst.SetInstanceable(False)
+
+    bodies = [p for p in Usd.PrimRange(root) if p.HasAPI(UsdPhysics.RigidBodyAPI)]
+    if len(bodies) != 1:
+        raise RuntimeError(f"expected one rigid body in {asset}, found {len(bodies)}")
+    colliders = [p for p in Usd.PrimRange(root) if p.HasAPI(UsdPhysics.CollisionAPI)]
+    if not colliders:
+        raise RuntimeError(f"no colliders in {asset}")
+    if args.box_collider == "convexHull":
+        for p in colliders:
+            if p.IsA(UsdGeom.Mesh):
+                UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr().Set("convexHull")
+
+    new = world_range(root)
+    UsdGeom.XformCommonAPI(root).SetTranslate(Gf.Vec3d(
+        old.GetMidpoint()[0] - new.GetMidpoint()[0],
+        old.GetMidpoint()[1] - new.GetMidpoint()[1],
+        old.GetMin()[2] + args.drop_height - new.GetMin()[2]))
+    masses = [UsdPhysics.MassAPI(p).GetMassAttr().Get() for p in Usd.PrimRange(root)
+              if p.HasAPI(UsdPhysics.MassAPI)]
+    report.update({
+        "box_asset": asset,
+        "box_collider": args.box_collider,
+        "box_mass_kg": round(float(sum(m for m in masses if m)), 4) if any(masses) else None,
+    })
+    return bodies[0]
 
 
 def add_robot(stage):
@@ -144,7 +244,12 @@ try:
 
     box_prim, static = add_physics(stage)
     report["static_colliders"] = len(static)
-    report["box_prim"] = str(box_prim.GetPath())
+    if SIMREADY:
+        body_prim = add_simready_box(stage, box_prim)
+        box_prim = stage.GetPrimAtPath(SIMREADY_BOX)
+    else:
+        body_prim = box_prim
+    report["box_prim"] = str(body_prim.GetPath())
     rng = world_range(box_prim)
     box_min, box_max = rng.GetMin(), rng.GetMax()
     table_top = max((world_range(stage.GetPrimAtPath(p)).GetMax()[2] for p in static
@@ -169,20 +274,46 @@ try:
         except Exception as exc:  # noqa: BLE001
             print(f"WARNING: viewport setup failed: {exc}", flush=True)
 
+    if SIMREADY:
+        # Read the authored pose before play: the SimReady box starts in the air, and the
+        # first frames after play already move it.
+        from pxr import Usd, UsdGeom
+
+        authored = np.array(UsdGeom.Xformable(body_prim).ComputeLocalToWorldTransform(
+            Usd.TimeCode.Default()).ExtractTranslation(), dtype=float)
+        bottom_offset = float(box_min[2] - authored[2])  # body origin to bottom face
+
     omni.timeline.get_timeline_interface().play()
     simulation_app.update()
-    box = RigidPrim(str(box_prim.GetPath()))
+    box = RigidPrim(str(body_prim.GetPath()))
     simulation_app.update()
     start = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
+    if SIMREADY:
+        start = authored
 
     steps = int(args.settle_seconds * 60)
-    for _ in range(steps):
+    hold_from = max(steps - 60, 0)  # last second: the dropped SimReady box must be still
+    rest_start = None
+    for i in range(steps):
+        if SIMREADY and i == hold_from:
+            rest_start = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
         simulation_app.update()
     end = box.get_world_poses()[0].numpy().reshape(-1)[:3].astype(float)
 
-    half_h = report["box_size_m"][2] / 2.0
-    rest_gap = float(end[2] - half_h - table_top)
-    slide = float(np.linalg.norm(end[:2] - start[:2]))
+    if SIMREADY:
+        # A SimReady body's origin isn't its centre, so measure its bottom face.
+        rest_gap = float(end[2] + bottom_offset - table_top)
+        report["box_drop_m"] = round(float(start[2] - end[2]), 4)
+    else:
+        half_h = report["box_size_m"][2] / 2.0
+        rest_gap = float(end[2] - half_h - table_top)
+    if SIMREADY:
+        # The box falls --drop-height first, so judge sliding over the last second only,
+        # and report the total sideways shift from the drop point separately.
+        slide = float(np.linalg.norm(end[:2] - rest_start[:2]))
+        report["box_shift_m"] = round(float(np.linalg.norm(end[:2] - start[:2])), 4)
+    else:
+        slide = float(np.linalg.norm(end[:2] - start[:2]))
     report.update({
         "box_start": [round(v, 4) for v in start.tolist()],
         "box_end": [round(v, 4) for v in end.tolist()],
@@ -197,9 +328,10 @@ try:
     if img is not None and getattr(img, "size", 0):
         from PIL import Image
 
-        Image.fromarray(np.asarray(img)[..., :3]).save(os.path.join(args.out, "isaac_view.png"))
-        report["image"] = os.path.join(args.out, "isaac_view.png")
-    out_usd = os.path.join(args.out, "scene_physics.usda")
+        image = os.path.join(args.out, "isaac_view_simready.png" if SIMREADY else "isaac_view.png")
+        Image.fromarray(np.asarray(img)[..., :3]).save(image)
+        report["image"] = image
+    out_usd = os.path.join(args.out, "scene_physics_simready.usda" if SIMREADY else "scene_physics.usda")
     stage.Export(out_usd)
     report["saved_stage"] = out_usd
 
