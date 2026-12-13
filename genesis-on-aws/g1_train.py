@@ -1,4 +1,6 @@
-"""Train a Unitree G1 flat-terrain walking policy headlessly with Genesis World and RSL-RL PPO.
+"""Train a Unitree G1 policy headlessly with Genesis World and RSL-RL PPO.
+
+Tasks: walk (flat-terrain velocity tracking) and pick (fixed-base right-arm pick and lift).
 
 Adapted from the Genesis Go2 locomotion example (examples/locomotion/go2_train.py, Apache 2.0).
 Writes cfgs.pkl, model_<N>.pt checkpoints and TensorBoard events to --log-dir.
@@ -14,7 +16,13 @@ from rsl_rl.runners import OnPolicyRunner
 
 import genesis as gs
 
-from g1_env import G1Env, get_cfgs
+import g1_env
+import g1_pick_env
+
+TASKS = {
+    "walk": ("G1 flat-terrain walking (Genesis)", g1_env.G1Env, g1_env.get_cfgs, "g1-walking"),
+    "pick": ("G1 fixed-base pick and lift (Genesis)", g1_pick_env.G1PickEnv, g1_pick_env.get_cfgs, "g1-pick"),
+}
 
 
 def get_train_cfg(exp_name):
@@ -51,13 +59,16 @@ def get_train_cfg(exp_name):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-e", "--exp-name", default=os.environ.get("EXP_NAME", "g1-walking"))
+    parser.add_argument("--task", choices=sorted(TASKS), default=os.environ.get("TASK", "walk"))
+    parser.add_argument("-e", "--exp-name", default=os.environ.get("EXP_NAME"))
     parser.add_argument("-b", "--num-envs", type=int, default=int(os.environ.get("NUM_ENVS", 4096)))
     parser.add_argument("--max-iterations", type=int, default=int(os.environ.get("MAX_ITERATIONS", 101)))
     parser.add_argument("--seed", type=int, default=int(os.environ.get("SEED", 1)))
     parser.add_argument("--log-dir", default=None, help="Default: logs/<exp-name>")
     args = parser.parse_args()
 
+    title, env_class, get_cfgs, default_exp = TASKS[args.task]
+    args.exp_name = args.exp_name or default_exp
     log_dir = args.log_dir or f"logs/{args.exp_name}"
     env_cfg, obs_cfg, reward_cfg, command_cfg = get_cfgs()
     train_cfg = get_train_cfg(args.exp_name)
@@ -66,9 +77,9 @@ def main():
         shutil.rmtree(log_dir)
     os.makedirs(log_dir, exist_ok=True)
     with open(f"{log_dir}/cfgs.pkl", "wb") as f:
-        pickle.dump([env_cfg, obs_cfg, reward_cfg, command_cfg, train_cfg], f)
+        pickle.dump([env_cfg, obs_cfg, reward_cfg, command_cfg, train_cfg, args.task], f)
 
-    print(f"Task:           G1 flat-terrain walking (Genesis)", flush=True)
+    print(f"Task:           {title}", flush=True)
     print(f"Num envs:       {args.num_envs}", flush=True)
     print(f"Max iterations: {args.max_iterations}", flush=True)
     print(f"Log dir:        {log_dir}", flush=True)
@@ -76,7 +87,7 @@ def main():
     gs.init(backend=gs.gpu, precision="32", logging_level="warning", seed=args.seed, performance_mode=True)
 
     start = time.time()
-    env = G1Env(num_envs=args.num_envs, env_cfg=env_cfg, obs_cfg=obs_cfg, reward_cfg=reward_cfg, command_cfg=command_cfg)
+    env = env_class(num_envs=args.num_envs, env_cfg=env_cfg, obs_cfg=obs_cfg, reward_cfg=reward_cfg, command_cfg=command_cfg)
     print(f"Scene build:    {time.time() - start:.1f} s", flush=True)
 
     runner = OnPolicyRunner(env, train_cfg, log_dir, device=gs.device)

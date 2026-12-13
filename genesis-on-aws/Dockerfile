@@ -12,6 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     GENESIS_HOME=/opt/genesis \
     G1_MJCF=/opt/genesis/assets/unitree_g1/g1.xml \
+    G1_HANDS_MJCF=/opt/genesis/assets/unitree_g1/g1_with_hands.xml \
     PATH=/opt/genesis/.venv/bin:/root/.local/bin:$PATH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -28,7 +29,7 @@ RUN uv venv --python /usr/bin/python3.12 /opt/genesis/.venv \
     && uv pip install --python /opt/genesis/.venv/bin/python -r requirements.txt awscli \
     && bash fetch-g1-assets.sh /opt/genesis/assets
 
-COPY g1_env.py g1_train.py g1_benchmark.py check_genesis.py batch-train.sh ./
+COPY g1_env.py g1_pick_env.py g1_train.py g1_benchmark.py check_genesis.py batch-train.sh ./
 RUN chmod +x batch-train.sh
 
 ENTRYPOINT []

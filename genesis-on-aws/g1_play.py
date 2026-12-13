@@ -1,4 +1,4 @@
-"""Play a trained G1 walking policy in the Genesis viewer.
+"""Play a trained G1 policy (walk or pick) in the Genesis viewer.
 
 Usage: python g1_play.py --log-dir <run-directory> [--ckpt N] [--seconds 60]
 The run directory holds cfgs.pkl and model_<N>.pt files written by g1_train.py.
@@ -16,7 +16,10 @@ from rsl_rl.runners import OnPolicyRunner
 
 import genesis as gs
 
-from g1_env import G1Env
+import g1_env
+import g1_pick_env
+
+ENV_CLASSES = {"walk": g1_env.G1Env, "pick": g1_pick_env.G1PickEnv}
 
 
 def latest_checkpoint(log_dir):
@@ -34,15 +37,19 @@ def main():
     args = parser.parse_args()
 
     with open(os.path.join(args.log_dir, "cfgs.pkl"), "rb") as f:
-        env_cfg, obs_cfg, reward_cfg, command_cfg, train_cfg = pickle.load(f)
+        saved = pickle.load(f)
+    env_cfg, obs_cfg, reward_cfg, command_cfg, train_cfg = saved[:5]
+    task = saved[5] if len(saved) > 5 else "walk"
     reward_cfg["reward_scales"] = {}
-    # Walk straight ahead at a fixed speed so the gait is easy to judge.
-    command_cfg["lin_vel_x_range"] = [0.5, 0.5]
-    command_cfg["lin_vel_y_range"] = [0.0, 0.0]
-    command_cfg["ang_vel_range"] = [0.0, 0.0]
+    if task == "walk":
+        # Walk straight ahead at a fixed speed so the gait is easy to judge.
+        command_cfg["lin_vel_x_range"] = [0.5, 0.5]
+        command_cfg["lin_vel_y_range"] = [0.0, 0.0]
+        command_cfg["ang_vel_range"] = [0.0, 0.0]
+    print(f"Task: {task}", flush=True)
 
     gs.init(backend=gs.gpu, logging_level="warning")
-    env = G1Env(num_envs=1, env_cfg=env_cfg, obs_cfg=obs_cfg, reward_cfg=reward_cfg,
+    env = ENV_CLASSES[task](num_envs=1, env_cfg=env_cfg, obs_cfg=obs_cfg, reward_cfg=reward_cfg,
                 command_cfg=command_cfg, show_viewer=True)
 
     ckpt = os.path.join(args.log_dir, f"model_{args.ckpt}.pt") if args.ckpt is not None else latest_checkpoint(args.log_dir)
