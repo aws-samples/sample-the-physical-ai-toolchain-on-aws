@@ -1,8 +1,12 @@
 # Genesis World headless training image for AWS Batch (Unitree G1, RSL-RL PPO).
 # Build and push: ./build-genesis-image.sh
-FROM nvidia/cuda:12.8.1-base-ubuntu24.04
+# The PyTorch cu128 wheel bundles the CUDA runtime; the GPU driver comes from the host
+# through the NVIDIA container runtime, so a plain Ubuntu base from Amazon ECR Public is
+# enough and avoids Docker Hub pull limits in CodeBuild.
+FROM public.ecr.aws/ubuntu/ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
+    NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
     PYOPENGL_PLATFORM=egl \
     PYTHONUNBUFFERED=1 \
