@@ -1,0 +1,2 @@
+# The trophy task assets are source files the jobs load, not build output (the root .gitignore ignores build/).
+!job_bundles/quest3_to_policy/scripts/trophy_task/assets/build/

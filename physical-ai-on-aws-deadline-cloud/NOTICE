@@ -1,0 +1,23 @@
+physical-ai-on-aws-deadline-cloud
+Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+The following are derived from aws-deadline/deadline-cloud-samples
+(https://github.com/aws-deadline/deadline-cloud-samples, MIT No Attribution, Copyright Amazon.com, Inc.
+or its affiliates):
+  - job_bundles/quest3_to_policy (from job_bundles/custom_submitters/isaac_sim/examples/quest3_to_policy)
+  - tests/test_quest3_to_policy.py (from job_bundles/custom_submitters/isaac_sim/test/unit/examples)
+  - queue_environments/conda_queue_env_improved_caching.yaml
+They are maintained in this repository and nothing is fetched from deadline-cloud-samples.
+
+The job downloads third-party software and models on the worker, each under its own license:
+  - Isaac Lab 3.0 and Isaac Sim 6.2, from the isaaclab conda package in the Deadline Cloud managed
+    deadline-cloud-v2 channel. Isaac Sim and Omniverse Kit are licensed under the NVIDIA Omniverse
+    License Agreement. Isaac Lab is licensed under BSD-3-Clause.
+  - NVIDIA Isaac GR00T N1.7 (https://huggingface.co/nvidia/GR00T-N1.7-3B) under the license on its model
+    card, and the Isaac-GR00T source (https://github.com/NVIDIA/Isaac-GR00T) at a pinned commit. A
+    fine-tuned checkpoint is a derivative of the model and is subject to the same license.
+  - The Fourier GR1T2 robot files, under NVIDIA's Isaac Sim asset terms; sources and licenses are listed
+    in job_bundles/quest3_to_policy/scripts/robot_assets.lock.json.
+  - Python packages from PyPI, pinned in job_bundles/quest3_to_policy/scripts/requirements/.
+The job accepts neither NVIDIA license on your behalf: the AcceptNvidiaOmniverseLicense and
+AcceptNvidiaGr00tModelLicense parameters default to false, and the steps they gate fail until you set them.
