@@ -119,6 +119,12 @@ class G1PickEnv:
         self.num_envs = num_envs
         self.num_actions = env_cfg["num_actions"]
         self.device = gs.device
+        # Configs saved by runs before the shared tabletop scene: derive the new keys.
+        if "box_mass" not in env_cfg:
+            dx, dy, dz = env_cfg["box_size"]
+            env_cfg["box_mass"] = env_cfg.get("box_density", 500.0) * dx * dy * dz
+        env_cfg.setdefault("target_smoothing", 1.0)
+        env_cfg.setdefault("table_top_z", g1_scene.TABLE_TOP_Z)
         self.cfg = env_cfg
         self.env_cfg, self.obs_cfg, self.reward_cfg, self.command_cfg = env_cfg, obs_cfg, reward_cfg, command_cfg
         self.dt = env_cfg["sim_dt"] * env_cfg["decimation"]
