@@ -15,6 +15,8 @@ from tensordict import TensorDict
 
 import genesis as gs
 
+import g1_scene
+
 G1_HANDS_MJCF = os.environ.get(
     "G1_HANDS_MJCF", os.path.expanduser("~/genesis/assets/unitree_g1/g1_with_hands.xml")
 )
@@ -80,20 +82,20 @@ def fixed_base_mjcf(path):
 def get_cfgs():
     env_cfg = {
         "num_actions": len(POLICY_JOINTS),
-        "table_top_z": 0.67,
-        "table_size": [0.6, 1.0, 0.04],
-        "table_center_xy": [0.48, -0.1],
+        "table_top_z": g1_scene.TABLE_TOP_Z,
         "box_size": [0.05, 0.05, 0.08],
-        "box_density": 500.0,  # 0.1 kg
+        "box_mass": 0.1,
         "box_friction": 1.5,
         "box_init_xy": [0.36, -0.15],
         "box_init_jitter": 0.03,
         "lift_target": 0.10,  # m above the resting height
         "episode_length_s": 6.0,
-        "action_scale": 0.5,
-        "clip_actions": 10.0,
-        "sim_dt": 0.01,
-        "decimation": 2,  # 50 Hz policy
+        "action_scale": 0.25,
+        "clip_actions": 4.0,
+        # Exponential smoothing of joint targets between policy steps; 1.0 = off.
+        "target_smoothing": 0.5,
+        "sim_dt": 0.005,
+        "decimation": 4,  # 50 Hz policy, 200 Hz physics
     }
     obs_cfg = {"obs_scales": {"dof_vel": 0.1}}
     reward_cfg = {
@@ -104,7 +106,8 @@ def get_cfgs():
             "close_near_box": 0.5,
             "lift": 4.0,
             "success": 2.0,
-            "action_rate": -0.01,
+            "action_rate": -0.05,
+            "dof_vel": -0.002,
         },
     }
     command_cfg = {"num_commands": 0}
@@ -131,27 +134,22 @@ class G1PickEnv:
             ),
             show_viewer=show_viewer,
         )
-        self.scene.add_entity(gs.morphs.Plane())
-        tx, ty = env_cfg["table_center_xy"]
-        tsx, tsy, tsz = env_cfg["table_size"]
-        self.scene.add_entity(
-            gs.morphs.Box(size=(tsx, tsy, tsz), pos=(tx, ty, env_cfg["table_top_z"] - tsz / 2), fixed=True)
+        self.box_rest_z = env_cfg["table_top_z"] + env_cfg["box_size"][2] / 2
+        # Same table (with legs), wall and blue box as the Isaac Sim closed-loop scene.
+        self.box = g1_scene.add_table_scene(
+            self.scene, (*env_cfg["box_init_xy"], self.box_rest_z), tuple(env_cfg["box_size"]),
+            env_cfg["box_mass"], env_cfg["box_friction"], table_top_z=env_cfg["table_top_z"],
         )
-        self.robot = self.scene.add_entity(
-            # The MJCF already places the pelvis 0.793 m above the origin.
-            gs.morphs.MJCF(file=fixed_base_mjcf(G1_HANDS_MJCF))
-        )
-        bsx, bsy, bsz = env_cfg["box_size"]
-        self.box_rest_z = env_cfg["table_top_z"] + bsz / 2
-        self.box = self.scene.add_entity(
-            gs.morphs.Box(size=(bsx, bsy, bsz), pos=(*env_cfg["box_init_xy"], self.box_rest_z)),
-            material=gs.materials.Rigid(rho=env_cfg["box_density"], friction=env_cfg["box_friction"]),
-        )
+        # The MJCF already places the pelvis 0.793 m above the origin.
+        self.robot = self.scene.add_entity(gs.morphs.MJCF(file=fixed_base_mjcf(G1_HANDS_MJCF)))
         self.scene.build(n_envs=num_envs)
 
         joints = [j for j in self.robot.joints if j.n_dofs == 1]
         self.motor_names = [j.name for j in joints]
-        self.motor_dof_idx = torch.tensor([j.dof_start for j in joints], dtype=gs.tc_int, device=gs.device)
+        # Robot-local DOF indices: the box is added first, so solver-global indices are offset.
+        self.motor_dof_idx = torch.tensor(
+            [j.dof_start - self.robot.dof_start for j in joints], dtype=gs.tc_int, device=gs.device
+        )
         self.policy_local_idx = torch.tensor(
             [self.motor_names.index(n) for n in POLICY_JOINTS], dtype=gs.tc_int, device=gs.device
         )
@@ -212,7 +210,9 @@ class G1PickEnv:
     def step(self, actions):
         self.actions = torch.clip(actions, -self.env_cfg["clip_actions"], self.env_cfg["clip_actions"])
         targets = self.actions * self.env_cfg["action_scale"] + self.default_dof_pos
-        self.motor_targets[:, self.policy_local_idx] = targets
+        a = self.env_cfg["target_smoothing"]
+        prev = self.motor_targets[:, self.policy_local_idx]
+        self.motor_targets[:, self.policy_local_idx] = a * targets + (1.0 - a) * prev
         self.robot.control_dofs_position(self.motor_targets, self.motor_dof_idx)
         for _ in range(self.env_cfg["decimation"]):
             self.scene.step()
@@ -253,6 +253,10 @@ class G1PickEnv:
         else:
             torch.where(envs_idx[:, None], new_box, self.box_qpos, out=self.box_qpos)
         self.robot.set_qpos(robot_qpos, envs_idx=envs_idx, zero_velocity=True)
+        if envs_idx is None:
+            self.motor_targets.copy_(robot_qpos)
+        else:
+            torch.where(envs_idx[:, None], robot_qpos, self.motor_targets, out=self.motor_targets)
         self.box.set_qpos(self.box_qpos, envs_idx=envs_idx, zero_velocity=True)
 
         self.extras["episode"] = {}
@@ -317,6 +321,9 @@ class G1PickEnv:
 
     def _reward_success(self):
         return (self._lift_height() > self.env_cfg["lift_target"]).to(gs.tc_float)
+
+    def _reward_dof_vel(self):
+        return torch.sum(torch.square(self.dof_vel), dim=1)
 
     def _reward_action_rate(self):
         return torch.sum(torch.square(self.last_actions - self.actions), dim=1)

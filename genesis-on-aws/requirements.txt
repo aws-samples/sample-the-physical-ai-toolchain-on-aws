@@ -4,3 +4,5 @@ genesis-world==1.5.0
 rsl-rl-lib==5.5.2
 tensordict==0.15.7
 tensorboard
+# PyOpenGL 4.0.0 breaks the Genesis renderer (glDrawElementsInstancedBaseInstance lookup fails).
+PyOpenGL==3.1.10

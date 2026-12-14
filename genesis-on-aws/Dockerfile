@@ -29,7 +29,7 @@ RUN uv venv --python /usr/bin/python3.12 /opt/genesis/.venv \
     && uv pip install --python /opt/genesis/.venv/bin/python -r requirements.txt awscli \
     && bash fetch-g1-assets.sh /opt/genesis/assets
 
-COPY g1_env.py g1_pick_env.py g1_train.py g1_benchmark.py check_genesis.py batch-train.sh ./
+COPY g1_env.py g1_pick_env.py g1_scene.py g1_train.py g1_benchmark.py check_genesis.py batch-train.sh ./
 RUN chmod +x batch-train.sh
 
 ENTRYPOINT []

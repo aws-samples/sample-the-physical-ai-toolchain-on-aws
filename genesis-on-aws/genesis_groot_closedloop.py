@@ -25,6 +25,7 @@ import numpy as np
 
 import genesis as gs
 
+import g1_scene
 from g1_pick_env import G1_HANDS_MJCF, fixed_base_mjcf
 
 parser = argparse.ArgumentParser()
@@ -50,7 +51,6 @@ parser.add_argument("--fx", type=float, default=560.0, help="focal length in pix
 # Scene matching the real episode-0 frame: white table, grey wall, cyan-blue box.
 parser.add_argument("--box-center", type=float, nargs=3, default=(0.38, -0.045, 0.715))
 parser.add_argument("--box-size", type=float, nargs=3, default=(0.08, 0.14, 0.09))
-parser.add_argument("--box-color", type=float, nargs=3, default=(0.10, 0.60, 0.82))
 parser.add_argument("--box-mass", type=float, default=0.15)
 parser.add_argument("--box-friction", type=float, default=1.5)
 parser.add_argument("--table-near-x", type=float, default=0.18)
@@ -58,7 +58,6 @@ parser.add_argument("--wall-x", type=float, default=1.25)
 args = parser.parse_args()
 
 CAM_W, CAM_H = 640, 480
-TABLE_DEPTH, TABLE_WIDTH, TABLE_THICKNESS = 0.6, 1.2, 0.04
 CONTROL_DT = 1.0 / 30.0
 PHYSICS_SUBSTEPS = 2  # 60 Hz physics
 
@@ -72,10 +71,6 @@ report = {"mode": args.mode, "simulator": "genesis", "args": vars(args), "ok": F
 
 def log(msg):
     print(msg, flush=True)
-
-
-def color_surface(rgb):
-    return gs.surfaces.Default(color=(*rgb, 1.0))
 
 
 def rot_y(t):
@@ -105,26 +100,12 @@ scene = gs.Scene(
     vis_options=gs.options.VisOptions(ambient_light=(0.45, 0.45, 0.45)),
     show_viewer=not args.headless,
 )
-scene.add_entity(gs.morphs.Plane())
 bx, by, bz = args.box_center
-dx, dy, dz = args.box_size
-top_z = bz - dz / 2.0
-tcx = args.table_near_x + TABLE_DEPTH / 2.0
-scene.add_entity(
-    gs.morphs.Box(size=(TABLE_DEPTH, TABLE_WIDTH, TABLE_THICKNESS), pos=(tcx, 0.0, top_z - TABLE_THICKNESS / 2), fixed=True),
-    surface=color_surface((0.93, 0.93, 0.92)),
-)
-if args.wall_x > 0:
-    scene.add_entity(
-        gs.morphs.Box(size=(0.05, 4.0, 3.0), pos=(args.wall_x, 0.0, 1.5), fixed=True, collision=False),
-        surface=color_surface((0.78, 0.79, 0.80)),
-    )
+dz = args.box_size[2]
+# Same table (with legs), wall and blue box as the Isaac Sim closed-loop scene.
+box = g1_scene.add_table_scene(scene, (bx, by, bz), tuple(args.box_size), args.box_mass, args.box_friction,
+                               table_near_x=args.table_near_x, table_top_z=bz - dz / 2.0, wall_x=args.wall_x)
 robot = scene.add_entity(gs.morphs.MJCF(file=fixed_base_mjcf(G1_HANDS_MJCF)))
-box = scene.add_entity(
-    gs.morphs.Box(size=(dx, dy, dz), pos=(bx, by, bz)),
-    material=gs.materials.Rigid(rho=args.box_mass / (dx * dy * dz), friction=args.box_friction),
-    surface=color_surface(tuple(args.box_color)),
-)
 vfov = math.degrees(2 * math.atan((CAM_H / 2) / args.fx))
 head_cam = scene.add_camera(res=(CAM_W, CAM_H), pos=(0.5, 0, 1.3), lookat=(0.4, 0, 0.7), fov=vfov, GUI=False)
 spec_cam = scene.add_camera(res=(CAM_W, CAM_H), pos=(1.15, -1.25, 1.55), lookat=(0.38, 0.0, 0.92), fov=50, GUI=False)
@@ -135,8 +116,10 @@ joints = {j.name: j for j in robot.joints if j.n_dofs == 1}
 missing = [n for n in JOINT_NAMES if n not in joints]
 if missing:
     raise SystemExit(f"Joints in trace_ep0.json not found in {G1_HANDS_MJCF}: {missing}")
-policy_dofs = [joints[n].dof_start for n in JOINT_NAMES]
-held_dofs = [j.dof_start for n, j in joints.items() if n not in JOINT_NAMES]
+# Robot-local DOF indices: the box is added first, so solver-global indices are offset.
+base = robot.dof_start
+policy_dofs = [joints[n].dof_start - base for n in JOINT_NAMES]
+held_dofs = [j.dof_start - base for n, j in joints.items() if n not in JOINT_NAMES]
 all_dofs = policy_dofs + held_dofs
 kp = [10.0 if "hand" in n else 80.0 for n in JOINT_NAMES] + [300.0] * len(held_dofs)
 kv = [0.5 if "hand" in n else 4.0 for n in JOINT_NAMES] + [10.0] * len(held_dofs)
