@@ -66,4 +66,4 @@ Create a job definition with the image, command `["/opt/genesis/batch-train.sh"]
 
 - Genesis 1.5.0 rejects `ViewerOptions(max_FPS=...)`; use `refresh_rate` or leave it unset.
 - The Nyx path-traced camera (`gs-nyx-plugin`) is not used. Nyx documents support for Genesis 1.4.x only, and its quickstart light API fails validation on 1.5.0.
-- The default 101-iteration run validates the pipeline. It is not a converged walking policy.
+- Walking: set `MAX_ITERATIONS=1500`. On one `g6e.4xlarge` (NVIDIA L40S), training took 585.5 s, episodes reached the full 20 s, and the robot walks without falling. The 101-iteration default only checks the pipeline.
