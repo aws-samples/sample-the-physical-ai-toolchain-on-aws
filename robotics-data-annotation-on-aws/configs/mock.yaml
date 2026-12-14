@@ -1,0 +1,10 @@
+# Phase 0 provider config — all mock, runs offline with no GPU/AWS.
+# Swap values for real providers later, e.g.:
+#   segmentation:   sagemaker:qwen3-vl
+#   captioning:     bedrock:gpt-6
+#   reward_outcome: batch:robometer
+#   reward_process: batch:robo-dopamine
+segmentation: mock
+captioning: mock
+reward_outcome: mock-outcome
+reward_process: mock-process

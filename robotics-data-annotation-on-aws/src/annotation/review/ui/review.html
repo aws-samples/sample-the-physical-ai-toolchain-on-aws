@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Annotation Review</title>
+<style>
+  :root { font-family: -apple-system, system-ui, sans-serif; }
+  body { margin: 0; padding: 1.5rem; background: #f5f7fa; color: #1c2330; }
+  h1 { font-size: 1.1rem; margin: 0 0 .25rem; }
+  .meta { color: #5b6472; font-size: .85rem; margin-bottom: 1rem; }
+  .layout { display: grid; grid-template-columns: minmax(320px, 520px) 1fr; gap: 1.25rem; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  video { width: 100%; background: #000; border-radius: 8px; }
+  .views { display: flex; gap: .4rem; margin-bottom: .5rem; flex-wrap: wrap; }
+  .views button { background: #cdd3dc; color: #1c2330; }
+  .views button.active { background: #3a6ea5; }
+  .novideo { padding: 2rem; text-align: center; color: #5b6472; background: #eef1f5;
+             border: 1px dashed #cdd3dc; border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border: 1px solid #e2e6ec; padding: .35rem .5rem; text-align: left; }
+  th { background: #eef1f5; color: #5b6472; font-weight: 600; }
+  input { background: #ffffff; color: #1c2330; border: 1px solid #cdd3dc; border-radius: 4px;
+          padding: .3rem .4rem; width: 100%; box-sizing: border-box; }
+  input.num { width: 5.5rem; }
+  .bar { position: sticky; top: 0; display: flex; gap: .75rem; align-items: center;
+         background: #f5f7fa; padding-bottom: 1rem; z-index: 2; }
+  button { border: 0; border-radius: 6px; padding: .5rem 1rem; font-weight: 600; cursor: pointer; }
+  .approve { background: #1f8f4e; color: #fff; }
+  .reject { background: #a83232; color: #fff; }
+  .add { background: #cdd3dc; color: #1c2330; }
+  .seek { background: #3a6ea5; color: #fff; padding: .2rem .5rem; }
+  .status { margin-left: auto; color: #5b6472; font-size: .85rem; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <button class="approve" onclick="submit(true)">Approve</button>
+    <button class="reject" onclick="submit(false)">Reject</button>
+    <button class="add" onclick="addRow()">+ segment</button>
+    <span class="status" id="status"></span>
+  </div>
+  <h1 id="title">Review episode</h1>
+  <div class="meta" id="providers"></div>
+
+  <div class="layout">
+    <div>
+      <div class="views" id="views"></div>
+      <video id="player" controls preload="metadata"></video>
+      <div class="novideo" id="novideo" style="display:none">
+        No video for this view (file missing, or an <code>s3://</code> uri in local mode).
+      </div>
+    </div>
+    <div>
+      <table>
+        <thead>
+          <tr><th></th><th>start_s</th><th>end_s</th><th>caption</th><th>status</th>
+              <th>outcome</th><th>process</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+let data = null;
+const player = document.getElementById('player');
+const novideo = document.getElementById('novideo');
+
+async function load() {
+  data = await (await fetch('/data')).json();
+  document.getElementById('title').textContent = 'Review episode: ' + data.episode_id;
+  document.getElementById('providers').textContent =
+    'providers: ' + Object.entries(data.providers)
+      .map(([k, v]) => `${k}=${v.name}@${v.version}`).join('  ·  ');
+  renderViews();
+  renderRows();
+}
+
+function renderViews() {
+  const box = document.getElementById('views');
+  box.innerHTML = '';
+  const views = data.views || [];
+  if (!views.length) { novideo.style.display = 'block'; player.style.display = 'none'; return; }
+  const primary = views.find(v => v.is_primary) || views[0];
+  views.forEach(v => {
+    const b = document.createElement('button');
+    b.textContent = v.role + (v.is_primary ? ' (primary)' : '');
+    b.onclick = () => selectView(v.role, b);
+    if (v.role === primary.role) b.classList.add('active');
+    box.appendChild(b);
+  });
+  selectView(primary.role, box.firstChild);
+}
+
+function selectView(role, btn) {
+  document.querySelectorAll('#views button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  novideo.style.display = 'none';
+  player.style.display = '';
+  player.src = '/video?role=' + encodeURIComponent(role);
+  player.load();
+}
+
+player.addEventListener('error', () => {
+  player.style.display = 'none';
+  novideo.style.display = 'block';
+});
+
+function cell(value, cls) {
+  const td = document.createElement('td');
+  const inp = document.createElement('input');
+  if (cls) inp.className = cls;
+  inp.value = value ?? '';
+  td.appendChild(inp);
+  return td;
+}
+
+function renderRows() {
+  const tb = document.getElementById('rows');
+  tb.innerHTML = '';
+  data.segments.forEach((s) => {
+    const tr = document.createElement('tr');
+    const seekTd = document.createElement('td');
+    const seekBtn = document.createElement('button');
+    seekBtn.className = 'seek'; seekBtn.textContent = '▶';
+    seekBtn.title = 'jump video to ' + s.start_s + 's';
+    seekBtn.onclick = () => { if (player.src) { player.currentTime = Number(s.start_s) || 0; player.play(); } };
+    seekTd.appendChild(seekBtn);
+    tr.appendChild(seekTd);
+    tr.appendChild(cell(s.start_s, 'num'));
+    tr.appendChild(cell(s.end_s, 'num'));
+    tr.appendChild(cell(s.caption));
+    tr.appendChild(cell(s.status));
+    tr.appendChild(cell(s.reward?.outcome, 'num'));
+    tr.appendChild(cell(s.reward?.process, 'num'));
+    tb.appendChild(tr);
+  });
+}
+
+function addRow() {
+  data.segments.push({ start_s: 0, end_s: 0, caption: '', status: 'complete', reward: {} });
+  renderRows();
+}
+
+function collect() {
+  const segs = [];
+  for (const tr of document.querySelectorAll('#rows tr')) {
+    const i = tr.querySelectorAll('input');
+    const num = (v) => v === '' ? null : Number(v);
+    const reward = {};
+    if (i[4].value !== '') reward.outcome = num(i[4].value);
+    if (i[5].value !== '') reward.process = num(i[5].value);
+    segs.push({
+      start_s: num(i[0].value), end_s: num(i[1].value),
+      caption: i[2].value, status: i[3].value || 'complete', reward,
+    });
+  }
+  return segs;
+}
+
+async function submit(approved) {
+  let reject_reason = null;
+  if (!approved) reject_reason = prompt('Reason for rejection?') || 'rejected';
+  const body = JSON.stringify({ approved, reject_reason, segments: collect() });
+  await fetch('/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  document.getElementById('status').textContent =
+    (approved ? 'Approved' : 'Rejected') + ' — you can close this tab.';
+}
+
+load();
+</script>
+</body>
+</html>

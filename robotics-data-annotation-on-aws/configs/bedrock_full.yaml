@@ -1,0 +1,18 @@
+# Fully-real annotation with GPT-6 on Bedrock for BOTH segmentation and captioning.
+# Reward stays mock (use configs/cloud.yaml for Batch reward). Requires Bedrock model access
+# + ffmpeg. Live calls cost money. Pick model via model_id or BEDROCK_MODEL_ID.
+segmentation: bedrock:gpt-6
+segmentation_opts:
+  model_id: us.openai.gpt-6-astra
+  num_frames: 8
+  max_tokens: 3000
+
+captioning: bedrock:gpt-6
+captioning_opts:
+  model_id: us.openai.gpt-6-astra
+  num_frames: 2
+  max_tokens: 2000
+
+reward_outcome: mock-outcome
+reward_process: mock-process
+review: auto
