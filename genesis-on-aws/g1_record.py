@@ -58,7 +58,7 @@ def main():
     gs.Scene.build = original_build
     cam = cams[0]
     if task == "pick":
-        cam.set_pose(pos=(1.4, -1.2, 1.35), lookat=(0.35, -0.12, 0.75))
+        cam.set_pose(pos=(1.1, -1.1, 1.3), lookat=(0.35, -0.12, 0.8))  # in front of the wall at x=1.25
 
     ckpt = latest_checkpoint(args.log_dir)
     print(f"Task: {task}  checkpoint: {ckpt}", flush=True)
