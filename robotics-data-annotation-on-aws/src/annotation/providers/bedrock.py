@@ -20,7 +20,7 @@ from typing import Any, Callable
 import json
 import re
 
-from annotation.providers.base import Caption, Episode, Segment
+from annotation.providers.base import Caption, Episode, Fragment, Segment, Window, WindowFrames
 from annotation.providers.registry import register
 from annotation.providers.segment_utils import normalize_segments
 from annotation.providers.video import probe_duration, sample_frames, sample_frames_with_times
@@ -126,6 +126,7 @@ class BedrockSegmenter:
         frame_sampler: TimedFrameSampler | None = None,
         num_frames: int | None = None,
         max_tokens: int | None = None,
+        window_packing: str = "contact_sheet",
     ):
         self.model_id = model_id or os.getenv("BEDROCK_MODEL_ID", self.DEFAULT_MODEL_ID)
         self.version = self.model_id
@@ -134,6 +135,11 @@ class BedrockSegmenter:
         self._sampler: TimedFrameSampler = frame_sampler or sample_frames_with_times
         self.num_frames = num_frames if num_frames is not None else int(os.getenv("BEDROCK_SEG_NUM_FRAMES", "8"))
         self.max_tokens = max_tokens if max_tokens is not None else int(os.getenv("BEDROCK_MAX_TOKENS", "3000"))
+        # Long-video windows: send contact sheets (a few grid images) or every frame separately.
+        # Sheets keep a 16 s window at 4 Hz to 4 images instead of 64.
+        if window_packing not in ("contact_sheet", "frames"):
+            raise ValueError("window_packing must be 'contact_sheet' or 'frames'")
+        self.window_packing = window_packing
 
     @property
     def client(self) -> Any:
@@ -179,6 +185,88 @@ class BedrockSegmenter:
             f"Bedrock segmenter returned no usable segments (last stopReason={last_stop}); "
             "try a higher BEDROCK_MAX_TOKENS"
         )
+
+    # ---- long-video preprocessing: one window at a time --------------------------------------
+
+    def _window_prompt(self, ep: Episode, w: Window, image_desc: str) -> str:
+        task = ep.instruction or "a manipulation task"
+        lines = [
+            f"You are labelling one window of a longer video. The full video is {w.duration_s:.1f}s "
+            f"of a robot or human performing: {task}. This window shows {w.valid_start_s:.2f}s to "
+            f"{w.valid_end_s:.2f}s. {image_desc}",
+            "Find the distinct manipulation actions. Picking something up and putting it down are "
+            "separate actions when both are visible, and so is handing an object from one hand to "
+            "the other. Small contacts, adjustments and pauses that belong to the same ongoing "
+            "action are not new actions.",
+            f"Report only actions that overlap {w.core_start_s:.2f}s to {w.core_end_s:.2f}s; the "
+            "rest of the window is context. Use absolute times in seconds.",
+        ]
+        if w.valid_start_s > 0:
+            lines.append(f"If an action is already under way at {w.valid_start_s:.2f}s, set its "
+                         f"start_s to {w.valid_start_s:.2f} and lo to true.")
+        if w.valid_end_s < w.duration_s:
+            lines.append(f"If an action is still under way at {w.valid_end_s:.2f}s, set its "
+                         f"end_s to {w.valid_end_s:.2f} and ro to true.")
+        lines.append('Otherwise lo and ro are false. Return ONLY JSON of the form '
+                     '{"segments":[{"start_s":12.0,"end_s":15.5,"lo":false,"ro":false}]}, or '
+                     '{"segments":[]} if no action overlaps that range.')
+        return "\n".join(lines)
+
+    def segment_window(self, ep: Episode, window: Window, frames: WindowFrames) -> list[Fragment]:
+        if self.window_packing == "contact_sheet":
+            sheets = frames.contact_sheets()
+            images = [s.image for s in sheets]
+            ranges = "; ".join(f"sheet {i + 1}: {s.times_s[0]:.2f}s to {s.times_s[-1]:.2f}s"
+                               for i, s in enumerate(sheets))
+            desc = (f"The {len(images)} images are contact sheets. Each is a "
+                    f"{sheets[0].cols}x{sheets[0].rows} grid of frames read left to right, top to "
+                    f"bottom, one frame every {1 / window.sample_hz:.2f}s ({ranges}).")
+        else:
+            timed = frames.frames()
+            images = [data for _, data in timed]
+            desc = (f"The {len(images)} images are frames at these times, in order: "
+                    + ", ".join(f"{t:.2f}s" for t, _ in timed) + ".")
+        content: list[dict] = [{"text": self._window_prompt(ep, window, desc)}]
+        content += [{"image": {"format": "jpeg", "source": {"bytes": img}}} for img in images]
+        messages = [{"role": "user", "content": content}]
+        last_stop = None
+        for _ in range(3):
+            resp = self.client.converse(
+                modelId=self.model_id, messages=messages,
+                inferenceConfig={"maxTokens": self.max_tokens},
+            )
+            text = BedrockCaptioner._extract_text(resp)
+            fragments = self._parse_fragments(text) if text else None
+            if fragments is not None:
+                return fragments  # an empty list is a valid answer for a quiet window
+            last_stop = resp.get("stopReason")
+        raise ValueError(
+            f"Bedrock segmenter returned no parsable JSON for window {window.index} "
+            f"(last stopReason={last_stop}); try a higher BEDROCK_MAX_TOKENS"
+        )
+
+    @staticmethod
+    def _parse_fragments(text: str) -> list[Fragment] | None:
+        """Parse window output; None means unparsable (retry), [] means no actions."""
+        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if not match:
+            return None
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+            return None
+        out: list[Fragment] = []
+        for s in data["segments"]:
+            try:
+                start, end = float(s["start_s"]), float(s["end_s"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if end > start:
+                out.append(Fragment(start_s=start, end_s=end,
+                                    lo=s.get("lo") is True, ro=s.get("ro") is True))
+        return out
 
     @staticmethod
     def _parse_segments(text: str, dur: float) -> list[Segment]:

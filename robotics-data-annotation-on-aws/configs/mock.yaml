@@ -8,3 +8,8 @@ segmentation: mock
 captioning: mock
 reward_outcome: mock-outcome
 reward_process: mock-process
+# Long-video preprocessing (defaults shown). The mock segmenter supports windows, so this runs
+# offline too. See README "Long videos".
+preprocess:
+  mode: auto              # auto | always | never
+  threshold_s: 16

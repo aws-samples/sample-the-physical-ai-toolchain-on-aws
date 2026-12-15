@@ -49,6 +49,7 @@ def write(result: AnnotationResult, out_dir: str) -> str:
             "schema_version": SCHEMA_VERSION,
             "providers": result.providers,
             "edit_provenance": result.edit_provenance,
+            "preprocess": result.preprocess,
         }, indent=2)
     )
 
@@ -69,6 +70,7 @@ def write(result: AnnotationResult, out_dir: str) -> str:
             "providers": result.providers,
             "edit_provenance": result.edit_provenance,
             "views": result.views,
+            "preprocess": result.preprocess,
             "segments": [vars(s) for s in result.segments],
         }, indent=2)
     )
@@ -91,4 +93,5 @@ def load(episode_dir: str) -> AnnotationResult:
         reject_reason=d.get("reject_reason"),
         edit_provenance=d.get("edit_provenance", []),
         views=d.get("views", []),
+        preprocess=d.get("preprocess"),
     )

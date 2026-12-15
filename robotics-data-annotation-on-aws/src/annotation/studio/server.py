@@ -15,12 +15,14 @@ import json
 import os
 import threading
 import webbrowser
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from annotation.lerobot import writer
 from annotation.pipeline.orchestrator import RunConfig, SegmentAnnotation, run_episode
+from annotation.preprocess.config import MODES as PREPROCESS_MODES
 from annotation.providers.base import Episode
 from annotation.review.base import finalize
 
@@ -131,13 +133,18 @@ class Studio:
     def model_profiles(self) -> list[dict]:
         return [{"id": k, "label": v["label"]} for k, v in MODEL_PROFILES.items()]
 
-    def cfg_for(self, model: str | None) -> RunConfig:
+    def cfg_for(self, model: str | None, preprocess: str | None = None) -> RunConfig:
         if model and model in MODEL_PROFILES:
-            return RunConfig.from_dict(MODEL_PROFILES[model]["cfg"])
-        return self.cfg  # fall back to the launch --providers config
+            cfg = RunConfig.from_dict(MODEL_PROFILES[model]["cfg"])
+            cfg.preprocess = self.cfg.preprocess  # long-video settings come from the launch config
+        else:
+            cfg = replace(self.cfg)  # copy, so per-run overrides never change the launch config
+        if preprocess:
+            cfg.preprocess = cfg.preprocess.with_overrides(mode=preprocess)
+        return cfg
 
     # ---- run ---------------------------------------------------------------------------------
-    def run_dataset(self, dataset: str, model: str | None = None) -> list[str]:
+    def run_dataset(self, dataset: str, model: str | None = None, preprocess: str | None = None) -> list[str]:
         """Kick off a run for every not-yet-annotated episode in a dataset."""
         ds_dir = self._safe_dir(dataset)
         started = []
@@ -145,18 +152,19 @@ class Studio:
             rel = str(ep.relative_to(self.root))
             if (ep / "episode.json").exists() and not (ep / "annotation.json").exists() \
                     and rel not in self._running:
-                threading.Thread(target=self.run_episode_dir, args=(rel, model), daemon=True).start()
+                threading.Thread(target=self.run_episode_dir, args=(rel, model, preprocess),
+                                 daemon=True).start()
                 started.append(rel)
         return started
 
-    def run_episode_dir(self, rel: str, model: str | None = None) -> None:
+    def run_episode_dir(self, rel: str, model: str | None = None, preprocess: str | None = None) -> None:
         ep_dir = self._safe_dir(rel)
         manifest = json.loads((ep_dir / "episode.json").read_text())
         ep = Episode(**manifest)
         with self._lock:
             self._running.add(rel)
         try:
-            result = run_episode(ep, self.cfg_for(model))  # model stages -> pre-annotation
+            result = run_episode(ep, self.cfg_for(model, preprocess))  # model stages -> pre-annotation
             writer.write(result, str(ep_dir))
         finally:
             with self._lock:
@@ -268,7 +276,11 @@ class Studio:
                 if not rel:
                     return self._send(400, b'{"error":"dir required"}')
                 model = body.get("model")
-                threading.Thread(target=studio.run_episode_dir, args=(rel, model), daemon=True).start()
+                preprocess = body.get("preprocess") or None
+                if preprocess is not None and preprocess not in PREPROCESS_MODES:
+                    return self._send(400, b'{"error":"preprocess must be auto, always or never"}')
+                threading.Thread(target=studio.run_episode_dir, args=(rel, model, preprocess),
+                                 daemon=True).start()
                 self._send(200, json.dumps({"ok": True, "status": "running"}))
 
             def _api_run_dataset(self):
@@ -276,7 +288,10 @@ class Studio:
                 dataset = body.get("dataset")
                 if not dataset:
                     return self._send(400, b'{"error":"dataset required"}')
-                started = studio.run_dataset(dataset, body.get("model"))
+                preprocess = body.get("preprocess") or None
+                if preprocess is not None and preprocess not in PREPROCESS_MODES:
+                    return self._send(400, b'{"error":"preprocess must be auto, always or never"}')
+                started = studio.run_dataset(dataset, body.get("model"), preprocess)
                 self._send(200, json.dumps({"ok": True, "started": started}))
 
             def _api_data(self, q):

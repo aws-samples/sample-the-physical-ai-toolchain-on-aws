@@ -16,3 +16,12 @@ captioning_opts:
 reward_outcome: mock-outcome
 reward_process: mock-process
 review: auto
+# Long videos: segment in overlapping windows and stitch (videos > threshold_s in auto mode).
+# CLI flags --preprocess / --long-video-threshold / --window-profile override these per run.
+preprocess:
+  mode: auto              # auto | always | never
+  threshold_s: 16
+  segmentation:
+    profile: standard     # standard: 16 s windows, 12 s core | long: 32 s windows, 24 s core
+    sample_hz: 4
+    max_workers: 4        # windows segmented in parallel (each is one Bedrock call)

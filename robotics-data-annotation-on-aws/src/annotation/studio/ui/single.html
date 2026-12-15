@@ -20,6 +20,12 @@
       <input id="instruction" placeholder="e.g. open the drawer and place the cup inside" />
       <label>Annotation model</label>
       <select id="model" style="max-width:360px"></select>
+      <label>Long videos</label>
+      <select id="preprocess" style="max-width:360px">
+        <option value="auto">Auto: split into windows when longer than the threshold (16 s default)</option>
+        <option value="always">Always split into windows</option>
+        <option value="never">Never split (one segmentation call)</option>
+      </select>
       <label>Video</label>
       <div id="drop">Drop one video here, or click to choose</div>
       <input id="file" type="file" accept="video/*" style="display:none" />
@@ -58,7 +64,9 @@ async function run() {
   await fetch(`/api/upload?dir=${encodeURIComponent(dir)}&filename=${encodeURIComponent(picked.name)}`,
               { method:'PUT', body: picked });
   const model = document.getElementById('model').value;
-  await fetch('/api/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dir, model }) });
+  const preprocess = document.getElementById('preprocess').value;
+  await fetch('/api/run', { method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({ dir, model, preprocess }) });
   // poll until annotation is ready, then show the video + labels.
   // real models (GPT-6) take a while per clip, so wait up to ~10 min.
   const t0 = Date.now();

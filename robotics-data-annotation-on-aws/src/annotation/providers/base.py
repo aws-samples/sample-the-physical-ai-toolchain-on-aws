@@ -32,6 +32,41 @@ class Segment(BaseModel):
     end_s: float
 
 
+class Window(BaseModel):
+    """One overlapping analysis window over an episode. All times are episode seconds.
+
+    The segmenter sees [valid_start_s, valid_end_s) but only reports actions that overlap the
+    central core [core_start_s, core_end_s); the guard bands on either side are context.
+    """
+    index: int
+    valid_start_s: float
+    valid_end_s: float
+    core_start_s: float
+    core_end_s: float
+    sample_hz: float
+    duration_s: float                  # full episode length, for prompts and edge checks
+
+
+class Fragment(BaseModel):
+    """A segmenter's prediction inside one window, in episode seconds.
+
+    lo / ro: the action continues past the window's left / right visible edge, so that
+    endpoint is where the window ends, not where the action ends.
+    """
+    start_s: float
+    end_s: float
+    lo: bool = False
+    ro: bool = False
+
+
+class ContactSheet(BaseModel):
+    """A grid of sampled frames packed into one JPEG, read left to right, top to bottom."""
+    image: bytes
+    times_s: list[float]               # time of each tile, in reading order
+    cols: int
+    rows: int
+
+
 class Caption(BaseModel):
     text: str
     status: str = "complete"           # "complete" | "partial"
@@ -48,6 +83,25 @@ class Segmenter(Protocol):
     name: str
     version: str
     def segment(self, ep: Episode) -> list[Segment]: ...
+
+
+@runtime_checkable
+class WindowFrames(Protocol):
+    """Frames for one window, prepared by the preprocessing layer and extracted on first use."""
+    def frames(self) -> list[tuple[float, bytes]]: ...
+    def contact_sheets(self) -> list[ContactSheet]: ...
+
+
+@runtime_checkable
+class WindowSegmenter(Protocol):
+    """A segmenter that can label one window of a long video (used by preprocessing).
+
+    Returns fragments in episode seconds with continuation flags; it may return an empty list.
+    The preprocessing layer validates, filters to the core, and stitches them across windows.
+    """
+    name: str
+    version: str
+    def segment_window(self, ep: Episode, window: Window, frames: WindowFrames) -> list[Fragment]: ...
 
 
 @runtime_checkable

@@ -58,6 +58,56 @@ upload → segment → caption → reward → review → approved → export (Le
 - Each field records whether its final value came from a **model or a human**
   (`meta/annotation_provenance.json`).
 
+## Long videos (preprocessing)
+
+One segmentation call over a long video sees too few frames to find action boundaries. For
+videos longer than **16 s**, the pipeline follows the Flora data engine's approach instead:
+
+1. **Windows.** The video is cut into overlapping windows. Each window has a central *core*
+   and a *guard* band of context on both sides. `standard` profile: 16 s windows, 12 s core,
+   2 s guards. `long` profile: 32 s windows, 24 s core, 4 s guards. Cores cover the video
+   exactly once, and neighbouring windows share 4 s (standard) or 8 s (long).
+2. **Per-window segmentation.** Frames are sampled at 4 Hz. Bedrock models get them packed
+   into 4×4 contact sheets (a 16 s window becomes 4 images); SageMaker endpoints get the
+   individual frames. The model reports actions that overlap the core, with `lo` / `ro` flags
+   for actions that continue past the window's left / right edge.
+3. **Stitching.** Fragments are clipped and checked against the flag contract, joined across
+   windows using the flags and overlap, and each boundary is taken from the window whose core
+   contains it. Boundaries no window observed keep the observed extent and are listed as
+   unresolved.
+
+The pipeline still exports one action per moment, so actions that overlap in time after
+stitching are trimmed as before; each trimmed action is listed in the provenance.
+
+Control it per run or in the run config (CLI flags win over the config):
+
+```bash
+PYTHONPATH=src python -m annotation.cli run ... --preprocess auto|always|never
+PYTHONPATH=src python -m annotation.cli run ... --long-video-threshold 60 --window-profile long
+```
+
+```yaml
+preprocess:
+  mode: auto              # auto (by length) | always | never
+  threshold_s: 16
+  segmentation:
+    profile: standard     # standard | long | custom (then set window_s, core_s, guard_s)
+    sample_hz: 4
+    merge_iou: 0.5        # tIoU at which two whole fragments count as the same action
+    edge_tolerance_s: 0.5 # how close to a window edge a continuing action must end
+    max_workers: 4        # windows segmented in parallel
+```
+
+The Studio's single-inference page has a **Long videos** option (auto / always / never); the
+rest comes from the `--providers` config the Studio was launched with.
+
+Every run records what happened under `preprocess` in `annotation.json` and
+`meta/annotation_provenance.json`: whether it ran and why, the settings, window and fragment
+counts, flag corrections, unresolved boundaries and trimmed concurrent actions.
+
+**Cost:** each window is one model call. A 10-minute video is 50 calls with the standard
+profile, 25 with the long profile, instead of 1.
+
 ## Models (pluggable)
 
 Pick per run in the Studio dropdown, or by config for the CLI.
@@ -128,7 +178,7 @@ Processing/Batch job wiring and deployment guides are planned (see `.kiro/specs`
 
 ```bash
 pip install -r requirements-dev.txt
-pytest            # 50 tests, offline (fake clients/runners — no AWS)
+pytest            # offline (fake clients/runners, no AWS); frame tests need ffmpeg
 ```
 
 ## Spec

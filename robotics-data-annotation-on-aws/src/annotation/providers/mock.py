@@ -7,7 +7,15 @@ from __future__ import annotations
 
 import hashlib
 
-from annotation.providers.base import Caption, Episode, RewardResult, Segment
+from annotation.providers.base import (
+    Caption,
+    Episode,
+    Fragment,
+    RewardResult,
+    Segment,
+    Window,
+    WindowFrames,
+)
 from annotation.providers.registry import register
 
 
@@ -36,8 +44,26 @@ class MockSegmenter:
             dur = probe_duration(primary.uri)
             if dur and dur > 0:
                 total = dur
+        return self._even(total)
+
+    def _even(self, total: float) -> list[Segment]:
         step = total / self.n
         return [Segment(start_s=round(i * step, 2), end_s=round((i + 1) * step, 2)) for i in range(self.n)]
+
+    def segment_window(self, ep: Episode, window: Window, frames: WindowFrames) -> list[Fragment]:
+        """Report the same n even actions, as one window would see them (frames are not read).
+
+        Each action is clipped to the window and flagged lo / ro where it crosses the window's
+        edge, so stitching the windows back together should reproduce `segment()` exactly.
+        """
+        out = []
+        for s in self._even(window.duration_s):
+            start, end = max(s.start_s, window.valid_start_s), min(s.end_s, window.valid_end_s)
+            if end <= start or min(end, window.core_end_s) <= max(start, window.core_start_s):
+                continue
+            out.append(Fragment(start_s=start, end_s=end,
+                                lo=s.start_s < window.valid_start_s, ro=s.end_s > window.valid_end_s))
+        return out
 
 
 class MockCaptioner:

@@ -2,14 +2,22 @@
 
 Provider-agnostic: it only touches the registry and the protocols. Stage failures are recorded
 and halt progression; a re-run with a different provider config produces a new result/version.
+
+Long videos: before segmentation the run's `preprocess` settings decide whether the episode is
+segmented window by window and stitched (annotation.preprocess) or in one call as before.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
+from annotation.preprocess import PreprocessConfig, segment_long_video, supports_windows
 from annotation.providers import base
-from annotation.providers.base import Episode
+from annotation.providers.base import Episode, Segment
 from annotation.providers.registry import get
+from annotation.providers.video import probe_duration
+
+DurationProbe = Callable[[str], "float | None"]
 
 
 @dataclass
@@ -26,6 +34,8 @@ class RunConfig:
     captioning_opts: dict = field(default_factory=dict)
     reward_outcome_opts: dict = field(default_factory=dict)
     reward_process_opts: dict = field(default_factory=dict)
+    # Long-video preprocessing (when to window, window geometry, stitching settings).
+    preprocess: PreprocessConfig = field(default_factory=PreprocessConfig)
 
     @classmethod
     def from_dict(cls, d: dict) -> "RunConfig":
@@ -39,6 +49,7 @@ class RunConfig:
             captioning_opts=d.get("captioning_opts", {}) or {},
             reward_outcome_opts=d.get("reward_outcome_opts", {}) or {},
             reward_process_opts=d.get("reward_process_opts", {}) or {},
+            preprocess=PreprocessConfig.from_dict(d.get("preprocess")),
         )
 
 
@@ -65,6 +76,8 @@ class AnnotationResult:
     edit_provenance: list[dict] = field(default_factory=list)
     # episode camera views [{role, uri, is_primary}] so the review UI can show the video
     views: list[dict] = field(default_factory=list)
+    # whether long-video preprocessing ran, why, its settings, and what stitching reported
+    preprocess: dict | None = None
 
 
 def is_exportable(result: "AnnotationResult") -> bool:
@@ -72,17 +85,42 @@ def is_exportable(result: "AnnotationResult") -> bool:
     return result.approved and result.stage == "approved"
 
 
-def run_episode(ep: Episode, cfg: RunConfig) -> AnnotationResult:
+def _segment(ep: Episode, segmenter, cfg: RunConfig, probe: DurationProbe, info: dict) -> list[Segment]:
+    """Segment the episode, windowed when preprocessing applies. Fills `info` for provenance."""
+    pp = cfg.preprocess
+    duration = None
+    if pp.mode != "never":
+        primary = next((v for v in ep.views if v.is_primary), ep.views[0] if ep.views else None)
+        duration = probe(primary.uri) if primary is not None else None
+    apply, reason = pp.decide(duration)
+    info.update(applied=False, reason=reason, duration_s=duration)
+    if apply and not supports_windows(segmenter):
+        if pp.mode == "always":
+            raise ValueError(f"segmenter '{segmenter.name}' does not support windowed segmentation "
+                             "(it has no segment_window); use preprocess mode auto or never")
+        info["reason"] = f"{reason}; skipped, segmenter '{segmenter.name}' has no segment_window"
+        apply = False
+    if not apply:
+        return segmenter.segment(ep)
+    info.update(applied=True, settings=pp.to_dict())
+    segments, report = segment_long_video(ep, segmenter, pp.segmentation, duration)
+    info.update(report)
+    return segments
+
+
+def run_episode(ep: Episode, cfg: RunConfig, probe: DurationProbe | None = None) -> AnnotationResult:
     """Run the full pipeline for one episode and return an in-memory result.
 
-    The caller (CLI / job) persists status and writes the LeRobot v2 export.
+    The caller (CLI / job) persists status and writes the LeRobot v2 export. `probe` returns a
+    video's duration in seconds (default: ffprobe); tests inject a fake.
     """
     providers: dict = {}
+    preprocess_info: dict = {}
     stage = "segment"
     try:
         segmenter = get("segmenter", cfg.segmentation, cfg.segmentation_opts)
         providers["segmentation"] = {"name": segmenter.name, "version": segmenter.version}
-        segments = segmenter.segment(ep)
+        segments = _segment(ep, segmenter, cfg, probe or probe_duration, preprocess_info)
 
         stage = "caption"
         captioner = get("captioner", cfg.captioning, cfg.captioning_opts)
@@ -117,10 +155,12 @@ def run_episode(ep: Episode, cfg: RunConfig) -> AnnotationResult:
         return AnnotationResult(
             episode_id=ep.id, segments=seg_annos, providers=providers,
             views=[v.model_dump() for v in ep.views],
+            preprocess=preprocess_info or None,
         )
     except Exception as exc:  # record stage + error, halt (Req 3.4, 10.2)
         return AnnotationResult(
             episode_id=ep.id, segments=[], providers=providers,
             stage=f"failed:{stage}", error=str(exc),
             views=[v.model_dump() for v in ep.views],
+            preprocess=preprocess_info or None,
         )

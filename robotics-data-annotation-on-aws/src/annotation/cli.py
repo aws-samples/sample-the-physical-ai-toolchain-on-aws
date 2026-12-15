@@ -6,6 +6,10 @@ Phase 0 runs locally with mock providers + auto review:
     python -m annotation.cli review --episode out/ep_0001          # human review in a loopback UI
     python -m annotation.cli view   --episode out/ep_0001          # read-only inspect
 
+Videos longer than 16 s are segmented window by window and stitched; control this with
+`--preprocess auto|always|never`, `--long-video-threshold`, `--window-profile`, or the config's
+`preprocess:` block (flags win over the config).
+
 Model output is a *pre-annotation*; a review backend (auto | local-ui) approves/corrects it,
 and only approved episodes are export-ready. Cloud paths submit the same container; see guides.
 """
@@ -22,6 +26,7 @@ import annotation.providers  # noqa: F401  (registers model providers)
 import annotation.review  # noqa: F401  (registers review backends)
 from annotation.lerobot import writer
 from annotation.pipeline.orchestrator import RunConfig, is_exportable, run_episode
+from annotation.preprocess.config import MODES, PROFILES
 from annotation.providers.base import Episode
 from annotation.review.registry import get as get_review
 
@@ -37,7 +42,10 @@ def _load_episodes(dataset_dir: str) -> list[Episode]:
 def _load_config(path: str | None) -> RunConfig:
     if not path:
         return RunConfig()
-    return RunConfig.from_dict(yaml.safe_load(Path(path).read_text()) or {})
+    try:
+        return RunConfig.from_dict(yaml.safe_load(Path(path).read_text()) or {})
+    except ValueError as exc:  # e.g. a bad preprocess block; report it without a traceback
+        raise SystemExit(f"invalid run config {path}: {exc}")
 
 
 def _process_one(ep, cfg, out_root: Path):
@@ -54,6 +62,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     cfg = _load_config(args.providers)
     if args.review:
         cfg.review = args.review
+    if args.long_video_threshold is not None and args.long_video_threshold < 0:
+        raise SystemExit("--long-video-threshold must be >= 0")
+    cfg.preprocess = cfg.preprocess.with_overrides(
+        mode=args.preprocess, threshold_s=args.long_video_threshold, profile=args.window_profile,
+    )
     episodes = _load_episodes(args.dataset)
     out_root = Path(args.out)
     workers = max(1, args.workers)
@@ -135,6 +148,12 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--review", help="override review backend: auto | local-ui")
     pr.add_argument("--workers", type=int, default=1, help="process N episodes in parallel (default 1)")
     pr.add_argument("--out", default="out", help="output dir for LeRobot v2 annotations")
+    pr.add_argument("--preprocess", choices=MODES,
+                    help="long-video preprocessing: auto (by length, default) | always | never")
+    pr.add_argument("--long-video-threshold", type=float, metavar="SECONDS",
+                    help="auto mode: preprocess videos longer than this (default 16)")
+    pr.add_argument("--window-profile", choices=sorted(PROFILES),
+                    help="window size: standard (16 s) | long (32 s)")
     pr.set_defaults(func=cmd_run)
 
     pv = sub.add_parser("review", help="human review/correct an already-run episode")

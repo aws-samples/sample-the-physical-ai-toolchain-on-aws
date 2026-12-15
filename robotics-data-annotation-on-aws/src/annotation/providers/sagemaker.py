@@ -9,6 +9,12 @@ Endpoint JSON contract (what the deployed Qwen container must honor):
              response: {"segments": [{"start_s": float, "end_s": float}, ...]}
   Captioner  request : {"instruction": str, "images": [b64jpeg, ...]}
              response: {"caption": str, "status": "complete"|"partial"}
+  Window     request : {"instruction": str, "images": [b64jpeg, ...],          (long videos)
+                        "window": {"valid_start_s", "valid_end_s", "core_start_s", "core_end_s",
+                                   "duration_s", "frame_times_s": [float, ...]}}
+             response: {"segments": [{"start_s": float, "end_s": float, "lo": bool, "ro": bool}]}
+             Times are episode seconds. Report actions overlapping the core; lo / ro mean the
+             action continues past the window's left / right edge. An empty list is allowed.
 
 Prerequisites for LIVE use (not needed for tests): a deployed SageMaker endpoint serving the
 contract, credentials with sagemaker:InvokeEndpoint, and ffmpeg on PATH.
@@ -19,7 +25,7 @@ import base64
 import json
 from typing import Any, Callable
 
-from annotation.providers.base import Caption, Episode, Segment
+from annotation.providers.base import Caption, Episode, Fragment, Segment, Window, WindowFrames
 from annotation.providers.registry import register
 from annotation.providers.segment_utils import normalize_segments
 from annotation.providers.video import probe_duration, sample_frames
@@ -59,11 +65,13 @@ class _QwenEndpoint:
             raise ValueError("episode has no views to sample frames from")
         return view
 
-    def _invoke(self, images: list[bytes], instruction: str) -> dict:
+    def _invoke(self, images: list[bytes], instruction: str, window: dict | None = None) -> dict:
         payload = {
             "instruction": instruction,
             "images": [base64.b64encode(f).decode() for f in images],
         }
+        if window is not None:
+            payload["window"] = window
         resp = self.client.invoke_endpoint(
             EndpointName=self.endpoint,
             ContentType="application/json",
@@ -86,6 +94,20 @@ class SageMakerQwenSegmenter(_QwenEndpoint):
         if not segs:
             raise ValueError("Qwen segmenter returned no usable segments")
         return segs
+
+
+    def segment_window(self, ep: Episode, window: Window, frames: WindowFrames) -> list[Fragment]:
+        timed = frames.frames()
+        out = self._invoke([data for _, data in timed], ep.instruction or "", window={
+            "valid_start_s": window.valid_start_s, "valid_end_s": window.valid_end_s,
+            "core_start_s": window.core_start_s, "core_end_s": window.core_end_s,
+            "duration_s": window.duration_s, "frame_times_s": [t for t, _ in timed],
+        })
+        return [
+            Fragment(start_s=float(s["start_s"]), end_s=float(s["end_s"]),
+                     lo=s.get("lo") is True, ro=s.get("ro") is True)
+            for s in out.get("segments", [])
+        ]
 
 
 class SageMakerQwenCaptioner(_QwenEndpoint):
