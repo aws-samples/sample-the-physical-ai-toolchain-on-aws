@@ -136,7 +136,7 @@ class G1PickEnv:
             rigid_options=gs.options.RigidOptions(enable_self_collision=False, tolerance=1e-5),
             vis_options=gs.options.VisOptions(rendered_envs_idx=[0]),
             viewer_options=gs.options.ViewerOptions(
-                camera_pos=(1.6, -1.4, 1.4), camera_lookat=(0.35, -0.15, 0.75), camera_fov=40
+                camera_pos=(1.1, -1.1, 1.3), camera_lookat=(0.35, -0.12, 0.8), camera_fov=40
             ),
             show_viewer=show_viewer,
         )
