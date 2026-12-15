@@ -1,0 +1,25 @@
+# Full custom-model config: Qwen on SageMaker for segment+caption, Batch reward models.
+# Fill in endpoint names / Batch job queue+definition / S3 output for your deployment.
+segmentation: sagemaker:qwen
+segmentation_opts:
+  endpoint: qwen-seg-endpoint
+  num_frames: 8
+
+captioning: sagemaker:qwen
+captioning_opts:
+  endpoint: qwen-cap-endpoint
+  num_frames: 2
+
+reward_outcome: batch:robometer
+reward_outcome_opts:
+  job_queue: physical-ai-dev-reward-queue
+  job_definition: physical-ai-dev-robometer
+  s3_output: s3://physical-ai-dev-datasets-<account>/rewards
+
+reward_process: batch:robo-dopamine
+reward_process_opts:
+  job_queue: physical-ai-dev-reward-queue
+  job_definition: physical-ai-dev-robo-dopamine
+  s3_output: s3://physical-ai-dev-datasets-<account>/rewards
+
+review: auto
