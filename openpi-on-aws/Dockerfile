@@ -15,20 +15,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     OPENPI_HOME=/opt/openpi \
     PATH=/opt/openpi/.venv/bin:/root/.local/bin:$PATH
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl git git-lfs build-essential clang linux-headers-generic \
-        libgl1 libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-
-RUN git clone https://github.com/Physical-Intelligence/openpi.git /opt/openpi \
-    && git -C /opt/openpi checkout "$OPENPI_COMMIT"
+COPY install-openpi.sh /tmp/install-openpi.sh
+RUN OPENPI_COMMIT="$OPENPI_COMMIT" bash /tmp/install-openpi.sh
 
 WORKDIR /opt/openpi
-RUN uv venv --python 3.11.9 /opt/openpi/.venv \
-    && GIT_LFS_SKIP_SMUDGE=1 uv sync --frozen --no-dev \
-    && uv pip install --python /opt/openpi/.venv/bin/python awscli
 
 COPY pi_config.py pi_train.py batch-train.sh /opt/openpi-on-aws/
 RUN chmod +x /opt/openpi-on-aws/batch-train.sh \
