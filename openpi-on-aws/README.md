@@ -22,7 +22,7 @@ Fine-tune Physical Intelligence's [π0.5](https://www.physicalintelligence.compa
 
 | File | Purpose |
 |---|---|
-| `stage-openpi-assets.sh` | Copies the base checkpoint, tokenizer and LIBERO dataset into `s3://<DataBucketName>/openpi/assets/` (run once, on the workstation) |
+| `stage-openpi-assets.sh` | Copies the base checkpoint, tokenizer and LIBERO dataset into `s3://<DataBucketName>/openpi/assets/`. Provisioning runs it in the `<stack>-openpi-assets` CodeBuild project; it skips when `openpi/assets/STAGED` exists |
 | `pi_config.py` | Registers `pi05_libero_lora` with openpi's config registry |
 | `pi_train.py` | Runs openpi's norm-stats and training scripts with those configs |
 | `Dockerfile` | AWS Batch training image |

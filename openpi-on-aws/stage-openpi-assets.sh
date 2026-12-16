@@ -23,6 +23,13 @@ if [[ -z "$UV" ]]; then
   UV="$HOME/.local/bin/uv"
 fi
 
+MARKER="${PREFIX}/STAGED"
+if aws s3api head-object --bucket "$BUCKET" --key "$MARKER" >/dev/null 2>&1 \
+   && [[ "${FORCE_STAGE:-false}" != "true" && "${FORCE_STAGE:-0}" != "1" ]]; then
+  echo "SKIP: openpi assets already staged in ${DEST}/ (set FORCE_STAGE=true to restage)"
+  exit 0
+fi
+
 echo "Staging openpi assets in ${DEST}/ (work dir ${WORK})"
 mkdir -p "$WORK/openpi/big_vision" "$WORK/lerobot"
 
@@ -64,4 +71,8 @@ rm -rf "$WORK/lerobot/physical-intelligence/libero/.cache"
 # 4. Upload.
 aws s3 sync --only-show-errors "$WORK/openpi/" "${DEST}/openpi/"
 aws s3 sync --only-show-errors "$WORK/lerobot/" "${DEST}/lerobot/"
-echo "Staged $(du -sh "$WORK" | cut -f1) in ${DEST}/"
+SIZE="$(du -sh "$WORK" | cut -f1)"
+# Written last, so a partial run is never mistaken for a complete one.
+echo "staged $(date -u +%FT%TZ) ${SIZE}" > "$WORK/STAGED"
+aws s3api put-object --bucket "$BUCKET" --key "$MARKER" --body "$WORK/STAGED" >/dev/null
+echo "Staged ${SIZE} in ${DEST}/"
