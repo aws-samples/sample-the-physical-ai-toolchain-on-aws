@@ -24,7 +24,7 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 
 **Data → Train → Validate → Deploy → Feedback → Generate** — a closed loop of continuous model improvement.
 
-**Orchestration** spans the entire cycle — [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) coordinates task scheduling, data flow, dependency resolution, and resource allocation across heterogeneous compute. At the agentic layer, [**Strands Agents**](strands-agents-on-aws/) drive robots in natural language and close the loop — turning a trained policy into robot behavior, then deciding what to generate or train next — and the [**Physical AI Toolchain Agent**](skills/physical-ai-toolchain-agent/) turns a robotics use case into the right modules, an AWS architecture and a deployed stack.
+**Orchestration** spans the entire cycle — [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) coordinates task scheduling, data flow, dependency resolution, and resource allocation across heterogeneous compute. At the agentic layer, [**Strands Agents**](strands-agents-on-aws/) drive robots in natural language and close the loop — turning a trained policy into robot behavior, then deciding what to generate or train next — and the [**Physical AI Toolchain Agent**](physical-ai-toolchain-agent/) turns a robotics use case into the right modules, an AWS architecture and a deployed stack.
 
 ---
 
@@ -46,19 +46,19 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 | [**MuJoCo**](mujoco-on-aws/) | [MuJoCo](https://github.com/google-deepmind/mujoco) and [MuJoCo Warp](https://github.com/google-deepmind/mujoco_warp) Unitree G1 walking policy with RSL-RL PPO on AWS Batch, same task as Genesis for a side-by-side comparison | Workshop stack (`BuildMujocoImage`) | [README](mujoco-on-aws/) | Available |
 | [**π (openpi)**](openpi-on-aws/) | Fine-tune Physical Intelligence [π0.5](https://www.physicalintelligence.company/blog/pi05) with [openpi](https://github.com/Physical-Intelligence/openpi) LoRA on the LIBERO Franka dataset on AWS Batch | Workshop stack (`BuildOpenpiImage`, `StageOpenpiAssets`) | [README](openpi-on-aws/) | Available |
 | [**Data labeling (CDF)**](cdf-labeling-on-aws/) | Auto-label LeRobot robot episodes with [NVIDIA Cosmos Data Factory Auto-Labeling](https://github.com/NVIDIA/cdf-auto-labeling) on AWS Batch: SAM 3.1 tracking, Cosmos Reason 2 captions, visual QA, events and a training export | Workshop stack (`BuildCdfLabelingImage`, `StageLabelingAssets`) | [README](cdf-labeling-on-aws/) | Preview — first run pending |
-| [**Physical AI Toolchain Agent**](skills/physical-ai-toolchain-agent/) | Agent skill that interviews for a robotics use case, recommends modules from a catalog, proposes the architecture and stack parameters, and deploys after approval | (agent skill) | [SKILL.md](skills/physical-ai-toolchain-agent/SKILL.md) | Available |
+| [**Physical AI Toolchain Agent**](physical-ai-toolchain-agent/) | Agent skill that interviews for a robotics use case, recommends modules from a catalog, proposes the architecture and stack parameters, and deploys after approval | (agent skill) | [SKILL.md](physical-ai-toolchain-agent/SKILL.md) | Available |
 
 ---
 
 ## Physical AI Toolchain Agent
 
-The [Physical AI Toolchain Agent](skills/physical-ai-toolchain-agent/) is an agent skill that acts as a solutions architect for this toolchain. Describe a robotics goal in plain language, and the agent picks the modules, proposes an AWS architecture with the exact stack parameters, and deploys it in your account only after you approve the plan.
+The [Physical AI Toolchain Agent](physical-ai-toolchain-agent/) is an agent skill that acts as a solutions architect for this toolchain. Describe a robotics goal in plain language, and the agent picks the modules, proposes an AWS architecture with the exact stack parameters, and deploys it in your account only after you approve the plan.
 
-Its recommendations come from [references/catalog.yaml](skills/physical-ai-toolchain-agent/references/catalog.yaml), which records each module's use cases, instance types, measured run times, licenses and stack parameters from validated workshop runs.
+Its recommendations come from [references/catalog.yaml](physical-ai-toolchain-agent/references/catalog.yaml), which records each module's use cases, instance types, measured run times, licenses and stack parameters from validated workshop runs.
 
 **Flow:** Interview → Recommend → Propose architecture (`physical-ai-plan.yaml`) → Approval gate → Deploy with a CloudFormation change set → Hand off stack outputs and lab pages.
 
-**Install:** copy `skills/physical-ai-toolchain-agent/` into your agent's skills directory (for example `~/.kiro/skills/` for Kiro or `.claude/skills/` for Claude Code), then describe your use case.
+**Install:** copy `physical-ai-toolchain-agent/` into your agent's skills directory (for example `~/.kiro/skills/` for Kiro or `.claude/skills/` for Claude Code), then describe your use case.
 
 ### Example: Humanoid walking with open-source tools only
 
