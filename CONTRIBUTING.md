@@ -22,7 +22,7 @@ pip install -r training/requirements.txt  # Python dependencies for training scr
 |-----|------|
 | [TESTING.md](TESTING.md) | Known issues when testing from fresh clone |
 | [docs/cosmos-deployment-guide.md](docs/cosmos-deployment-guide.md) | Full Cosmos deployment instructions + troubleshooting |
-| [docs/glossary.md](docs/glossary.md) | Physical AI terminology reference |
+| [GLOSSARY.md](GLOSSARY.md) | Physical AI terminology reference |
 | [workshop/README.md](workshop/README.md) | Workshop overview + lab sequence |
 
 ## AWS Account

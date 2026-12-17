@@ -122,4 +122,4 @@ New to robotics? Here's what the key terms mean.
 
 → **[Begin with Lab 0: Prerequisites](lab-0-prerequisites.md)**
 
-For the complete glossary, see [docs/glossary.md](../docs/glossary.md).
+For the complete glossary, see [GLOSSARY.md](../GLOSSARY.md).

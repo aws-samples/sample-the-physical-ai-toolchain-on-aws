@@ -302,7 +302,7 @@ A robot arm performing pick and place in a photorealistic industrial warehouse
 ```
 — too vague, no concrete action sequence → model hallucinates unrelated content (moving objects, phantom hands).
 
-Full prompt catalog with tested variations: [`docs/cosmos3-prompt-catalog.md`](../docs/cosmos3-prompt-catalog.md).
+Full prompt catalog with tested variations: [`cosmos3-prompt-catalog.md`](cosmos3-prompt-catalog.md).
 
 **Vary one element per generation to build a diverse dataset:**
 - Same prompt, different `seed` → different trajectory/timing of the same action

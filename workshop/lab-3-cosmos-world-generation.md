@@ -131,7 +131,7 @@ Each is a unique, plausible execution of the pick-and-place task under different
   aws service-quotas get-service-quota --service-code ec2 \
     --quota-code L-417A185B --region us-east-1 --query 'Quota.Value'
   ```
-- **IAM role + instance profile** — with SSM, ECR read, and S3 access (see `docs/cosmos3-validated-runbook.md`)
+- **IAM role + instance profile** — with SSM, ECR read, and S3 access (see `cosmos-on-aws/cosmos3-validated-runbook.md`)
 - **vllm-omni:cosmos3 image in ECR** — Step 1 below
 
 ---
@@ -337,7 +337,7 @@ camera view. Colorful blocks on table. The grasp fails.
 > - Subsequent generations: ~5 min each
 > - All generations produce 189 frames at 24fps (1280x720) = 8-second video, ~7 MB
 
-See `docs/cosmos3-prompt-catalog.md` for the complete catalog with results and lessons learned.
+See `cosmos-on-aws/cosmos3-prompt-catalog.md` for the complete catalog with results and lessons learned.
 
 ---
 
@@ -383,7 +383,7 @@ That's ~$3.30 per synthetic demonstration.
 
 ## Prompting Best Practices
 
-Based on our testing (full catalog in `docs/cosmos3-prompt-catalog.md`):
+Based on our testing (full catalog in `cosmos-on-aws/cosmos3-prompt-catalog.md`):
 
 1. **Be specific about the robot:** "UR3 robot arm with a Robotiq gripper"
 2. **Describe the complete action:** "reaches → grasps → lifts → places"
@@ -433,7 +433,7 @@ useful for:
 
 For **action-paired augmentation** (same video restyled with actions preserved), Cosmos
 Transfer 2.5 (a different model) provides pixel-faithful restyling with edge/depth
-control signals. See `docs/cosmos3-validated-runbook.md` for the comparison.
+control signals. See `cosmos-on-aws/cosmos3-validated-runbook.md` for the comparison.
 
 ---
 
@@ -459,7 +459,7 @@ reference, MIT-0).
 ## Full Reproduction Steps
 
 The complete step-by-step runbook (every CLI command we ran to validate this lab) is in
-[`docs/cosmos3-validated-runbook.md`](../docs/cosmos3-validated-runbook.md).
+[`cosmos-on-aws/cosmos3-validated-runbook.md`](../cosmos-on-aws/cosmos3-validated-runbook.md).
 
 ---
 

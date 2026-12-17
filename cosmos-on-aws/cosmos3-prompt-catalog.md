@@ -145,4 +145,4 @@ They're useful for:
 - Evaluation (does a generated rollout look plausible?)
 
 For **action-paired** augmentation (same video restyled with actions preserved), use
-Cosmos Transfer 2.5 (different model, different setup — see `docs/cosmos3-validated-runbook.md`).
+Cosmos Transfer 2.5 (different model, different setup — see `cosmos3-validated-runbook.md`).

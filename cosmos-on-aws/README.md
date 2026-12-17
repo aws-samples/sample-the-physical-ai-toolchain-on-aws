@@ -115,4 +115,4 @@ into a LeRobot v2 dataset for downstream GR00T fine-tuning. See
 - **Action-paired augmentation** — for restyling existing video while preserving ground-truth actions, see Cosmos Transfer 2.5 (`containers/cosmos/`)
 - **Feed generated videos into training** — use Cosmos 3 output for vision pre-training or dataset diversity ahead of [GR00T fine-tuning](../isaac-gr00t-on-aws/)
 - **Scale EKS to multi-replica** — see [Future Work](eks-deployment-guide.md#future-work-multi-replica--shared-storage) in the EKS guide (FSx shared storage, multiple concurrent Jobs)
-- **Full CLI runbook** — every command run during validation is in [`docs/cosmos3-validated-runbook.md`](../docs/cosmos3-validated-runbook.md)
+- **Full CLI runbook** — every command run during validation is in [`cosmos3-validated-runbook.md`](cosmos3-validated-runbook.md)
