@@ -10,6 +10,10 @@ Physical AI systems — humanoid robots, autonomous mobile robots, self-driving 
 
 This toolchain provides AWS sample code for each stage, built on AWS managed services and integrated with the NVIDIA Physical AI software ecosystem.
 
+## Workshop
+
+Follow the hands-on lab guide **[The Physical AI Toolchain on AWS](https://catalog.workshops.aws/physical-ai-toolchain/en-US)** to deploy this toolchain and run each module step by step. The lab's workstation clones this repository, so the scripts it runs are the ones in this repo.
+
 ## Physical AI Development Flywheel
 
 Physical AI development follows a continuous improvement cycle. Each stage feeds the next, accelerating model quality with every iteration:
