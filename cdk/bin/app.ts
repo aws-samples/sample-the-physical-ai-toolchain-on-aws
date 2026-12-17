@@ -75,6 +75,7 @@ console.log(`  Region: ${env.region}\n`);
 
 const foundationStack = new FoundationStack(app, `${prefix}-Foundation`, {
   env,
+  description: 'Physical AI Toolchain on AWS - Foundation (uksb-pw08wm04p8)(tag:cdk-foundation)',
   environment: config.environment,
   projectName,
 });
@@ -87,12 +88,14 @@ if (mode === 'full') {
   // Network (VPC, subnets, security groups, VPC endpoints)
   const networkStack = new NetworkStack(app, `${prefix}-Network`, {
     env,
+    description: 'Physical AI Toolchain on AWS - Network (uksb-pw08wm04p8)(tag:cdk-network)',
     environment: config.environment,
   });
 
   // Storage (legacy S3 + ECR for OSMO — supplements foundation)
   const storageStack = new StorageStack(app, `${prefix}-Storage`, {
     env,
+    description: 'Physical AI Toolchain on AWS - Storage (uksb-pw08wm04p8)(tag:cdk-storage)',
     environment: config.environment,
     bucketPrefix: config.storage.bucketPrefix,
   });
@@ -100,6 +103,7 @@ if (mode === 'full') {
   // EKS Cluster (GPU + control node pools)
   const eksStack = new EksClusterStack(app, `${prefix}-Eks`, {
     env,
+    description: 'Physical AI Toolchain on AWS - EKS cluster (uksb-pw08wm04p8)(tag:cdk-eks)',
     environment: config.environment,
     vpc: networkStack.vpc,
     eksSecurityGroup: networkStack.eksSecurityGroup,
@@ -119,6 +123,7 @@ if (mode === 'full') {
   // OSMO control plane (RDS, Redis, Helm chart on EKS)
   const osmoStack = new OsmoStack(app, `${prefix}-Osmo`, {
     env,
+    description: 'Physical AI Toolchain on AWS - OSMO (uksb-pw08wm04p8)(tag:cdk-osmo)',
     environment: config.environment,
     vpc: networkStack.vpc,
     dbSecurityGroup: networkStack.dbSecurityGroup,
@@ -141,6 +146,7 @@ if (mode === 'full') {
 if (includeEdge) {
   const edgeStack = new EdgeStack(app, `${prefix}-Edge`, {
     env,
+    description: 'Physical AI Toolchain on AWS - Edge (uksb-pw08wm04p8)(tag:cdk-edge)',
     environment: config.environment,
     thingGroupName: config.edge.thingGroupName,
     modelsBucket: foundationStack.modelsBucket,
@@ -164,6 +170,7 @@ if (includeWorkstation) {
 
   new WorkstationStack(app, `${prefix}-Workstation`, {
     env,
+    description: 'Physical AI Toolchain on AWS - Workstation (uksb-pw08wm04p8)(tag:cdk-workstation)',
     environment: config.environment,
     allowedCidr,
     instanceType,
@@ -185,6 +192,7 @@ if (includeBatch) {
   const batchConfig = rootConfig.batch || {};
   const batchStack = new BatchStack(app, `${prefix}-Batch`, {
     env,
+    description: 'Physical AI Toolchain on AWS - Batch (uksb-pw08wm04p8)(tag:cdk-batch)',
     environment: config.environment,
     projectName,
     instanceType: batchConfig.instanceType,

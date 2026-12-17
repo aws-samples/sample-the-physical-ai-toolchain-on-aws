@@ -6,6 +6,8 @@ Description: >
   participant account provisioning, or deploy manually via:
     aws cloudformation deploy --template-file bootstrap.cfn.yaml --stack-name physical-ai-foundation --capabilities CAPABILITY_NAMED_IAM
 
+  (uksb-pw08wm04p8)(tag:bootstrap)
+
 Parameters:
   ProjectName:
     Type: String
