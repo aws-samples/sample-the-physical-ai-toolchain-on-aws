@@ -1,0 +1,118 @@
+{
+  "name": "robot_manipulation",
+  "version": "1.0",
+  "$comment": "Robot manipulation bank for robot-video-v1. Top-level 'questions' drives the visual_qa window-vlm-llm stage; 'open_qa', 'mcq_openended', 'bcq_openended' and 'temporal_localization' drive the matching reasoning tasks.",
+  "questions": [
+    {
+      "id": "rm_01",
+      "question": "Does a robot hand close on an object in the video?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_02",
+      "question": "Is an object lifted off the table surface?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_03",
+      "question": "Is an object placed down or released at a new location?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_04",
+      "question": "Is a box or container visible in the scene?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_05",
+      "question": "Is the manipulated object placed inside a box or container?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any",
+      "include_if": {"rm_04": "A. Yes"}
+    },
+    {
+      "id": "rm_06",
+      "question": "Which robot arms move during the video?",
+      "options": ["A. Left arm only", "B. Right arm only", "C. Both arms", "D. No arm moves"],
+      "aggregation": "majority"
+    },
+    {
+      "id": "rm_07",
+      "question": "What is the latest pick-and-place phase reached in the video?",
+      "options": ["A. Approach", "B. Grasp", "C. Lift or transport", "D. Place or release", "E. Retreat after placing"],
+      "aggregation": "majority_tie_first"
+    },
+    {
+      "id": "rm_08",
+      "question": "Is there a failed or repeated grasp attempt?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_09",
+      "question": "Is an object dropped or knocked over unintentionally?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_10",
+      "question": "Is a human or a human hand visible in the scene?",
+      "options": ["A. Yes", "B. No"],
+      "aggregation": "any"
+    },
+    {
+      "id": "rm_11",
+      "question": "Describe the manipulated object (shape, color, size relative to the hand).",
+      "options": [],
+      "aggregation": "first"
+    },
+    {
+      "id": "rm_12",
+      "question": "Describe the workspace layout and where the object starts and ends.",
+      "options": [],
+      "aggregation": "first"
+    }
+  ],
+  "open_qa": [
+    {"id": "rm_oq_1", "question": "What task does the robot perform in this episode?"},
+    {"id": "rm_oq_2", "question": "Which object does the robot manipulate, and where does it end up?"},
+    {"id": "rm_oq_3", "question": "Which arm or hand does most of the work?"},
+    {"id": "rm_oq_4", "question": "What would make this episode harder for a learned policy to reproduce?"}
+  ],
+  "mcq_openended": [
+    {
+      "id": "rm_mo_1",
+      "question": "What is the dominant motion of the robot in the clip?",
+      "options": {
+        "A": "Stationary or near-stationary",
+        "B": "Reaching toward an object",
+        "C": "Carrying an object",
+        "D": "Placing or releasing an object"
+      }
+    },
+    {
+      "id": "rm_mo_2",
+      "question": "How would you rate the outcome of the manipulation?",
+      "options": {
+        "A": "Completed cleanly",
+        "B": "Completed with a correction or regrasp",
+        "C": "Not completed in the clip",
+        "D": "Failed (dropped or knocked over the object)"
+      }
+    }
+  ],
+  "bcq_openended": [
+    {"id": "rm_bo_1", "question": "Does the robot complete the pick-and-place task in the clip?"},
+    {"id": "rm_bo_2", "question": "Does the hand lose contact with the object before it is placed?"},
+    {"id": "rm_bo_3", "question": "Does any arm move without contacting an object?"}
+  ],
+  "temporal_localization": [
+    {"id": "rm_tl_1", "query": "When does the hand first contact the object?"},
+    {"id": "rm_tl_2", "query": "When is the object lifted off the table?"},
+    {"id": "rm_tl_3", "query": "When is the object placed or released?"}
+  ]
+}

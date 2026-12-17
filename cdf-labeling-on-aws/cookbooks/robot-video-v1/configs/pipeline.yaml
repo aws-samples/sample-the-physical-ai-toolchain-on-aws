@@ -1,0 +1,176 @@
+# robot-video-v1 - NVIDIA Cosmos Data Factory (CDF) Auto-Labeling cookbook for
+# robot manipulation episodes recorded by a robot's head camera (for example a Unitree G1
+# humanoid with Dex3 three-finger hands).
+#
+# Based on the CDF v1.1.0 video_data_augmentation cookbook, with:
+#   - super resolution removed (640x480 input is enough for SAM 3.1 and the VLM)
+#   - SAM 3.1 native tracking with robot-scene text prompts
+#   - robot-manipulation caption, scene-evidence, MCQ and events prompts
+#   - a robot-manipulation question bank
+#
+# batch-label.sh renders a copy of this file per run (pipeline.run.yaml in this
+# directory) and fills in the values marked RENDERED: media path, output
+# directory, model cache, SAM 3.1 checkpoint and the local vLLM endpoint.
+# Relative prompt and question-bank paths resolve against this directory.
+
+pipeline: video
+workflow:
+  nodes:
+    detection_and_tracking:
+      stage: detection_and_tracking
+      args:
+        - --sam3-version
+        - sam3.1
+        - --sam3-runtime
+        - native
+        - --sam3-prompts
+        - a robot arm
+        - a robot hand
+        - a blue box
+        - a table
+        - --sam3-target-fps
+        - "5.0"
+        - --sam3-session-reset-s
+        - "10.0"
+        - --sam3-max-duration-s
+        - "60.0"
+        - --sam3-write-annotated-video
+        - --sam3-annotated-video-label-style
+        - id
+        - --sam3-annotated-video-mask-opacity
+        - "5"
+    captioning:
+      stage: captioning
+      needs:
+        - detection_and_tracking
+      args:
+        - --input-source
+        - tracking
+        - --prompt-file
+        - ../prompts/dense_caption/robot_manipulation_prompt.md
+        - --window-seconds
+        - "4.0"
+        - --window-frames
+        - "0"
+        - --remainder-threshold
+        - "0"
+        - --sampling-fps
+        - "2.0"
+        - --max-frames
+        - "24"
+        - --resolution
+        - "480"
+    visual_qa:
+      stage: visual_qa
+      needs:
+        - captioning
+      args:
+        - --generation-mode
+        - window-vlm-llm
+        - --input-source
+        - tracking
+        - --evidence-prompt-file
+        - ../prompts/mcq/window_vlm_llm/scene_prompt.md
+        - --prompt-file
+        - ../prompts/mcq/window_vlm_llm/mcq_prompt.md
+        - --include-reasoning
+        - --window-seconds
+        - "4.0"
+        - --window-frames
+        - "0"
+        - --remainder-threshold
+        - "0"
+        - --sampling-fps
+        - "2.0"
+        - --max-frames
+        - "24"
+        - --resolution
+        - "480"
+    reasoning:
+      stage: reasoning
+      needs:
+        - visual_qa
+
+runtime:
+  model_cache_path: RENDERED
+
+# Stage containers run as the invoking uid:gid. batch-label.sh sets
+# SAM3_MODEL_PATH to the SAM 3.1 checkpoint inside the model cache, which the
+# runner mounts read-only at the same path in every stage container.
+container:
+  user: auto
+  images:
+    detection_and_tracking: cdf-detection-and-tracking-sam3-service
+    captioning: cdf-captioning-service
+    visual_qa: cdf-visual-qa-service
+    reasoning: cdf-reasoning-service
+  env:
+    - NVIDIA_API_KEY
+    - SAM3_MODEL_PATH=RENDERED
+
+data:
+  - inputs:
+      media_path: RENDERED
+    output:
+      out_dir: RENDERED
+
+# Cosmos Reason 2 8B, served by vLLM on the same instance, answers both roles.
+endpoints:
+  vlm:
+    url: RENDERED
+    model: RENDERED
+  llm:
+    url: RENDERED
+    model: RENDERED
+
+super_resolution:
+  enabled: false
+
+# classes must stay valid COCO category names (used only by the RF-DETR
+# fallback); the SAM 3.1 prompts above are what this cookbook tracks.
+detection_and_tracking:
+  enabled: true
+  model: sam3
+  tracker: sam3
+  classes:
+    - person
+
+captioning:
+  enabled: true
+
+visual_qa:
+  enabled: true
+  question_bank_file: ../question_bank.json
+
+reasoning:
+  reasoning:
+    enabled: true
+    targets:
+      - scene_description
+      - video_summarization
+      - open_qa
+      - mcq_openended
+      - bcq_openended
+      - causal_linkage
+  events:
+    enabled: true
+    prompt_variant: events_from_chunks_manipulation
+    prompt_dir: ../prompts/reasoning
+  msted:
+    enabled: true
+  temporal_localization:
+    enabled: true
+    query_file: ../question_bank.json
+  open_qa:
+    enabled: true
+    question_file: ../question_bank.json
+  mcq_openended:
+    enabled: true
+    item_file: ../question_bank.json
+  bcq_openended:
+    enabled: true
+    question_file: ../question_bank.json
+  causal_linkage:
+    enabled: true
+    mode: auto_from_events
+    max_pairs_auto: 6

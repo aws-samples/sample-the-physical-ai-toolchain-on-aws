@@ -118,6 +118,20 @@ modules:
     license: "openpi code Apache 2.0; check the pi0.5 weight terms (PaliGemma based)"
     diagram: openpi-aws-architecture.png
 
+  cdf-labeling:
+    title: Data labeling on AWS
+    goal: [data labeling, auto-labeling, dataset curation, VLM training data]
+    robots: [humanoid, arm, any robot with LeRobot video episodes]
+    data: "LeRobot v2 episode videos in the data bucket (default teleoperation-data/pick_place_data, Unitree G1 Dex3, 201 episodes); AV1 is converted to H.264 in the job"
+    use_when: "Auto-label robot episodes with NVIDIA Cosmos Data Factory (CDF) Auto-Labeling: SAM 3.1 tracks, Cosmos Reason 2 captions, visual QA, events, and a Cosmos Reason training export; all models run in the account."
+    avoid_when: "The customer needs human annotation or review workflows (use Amazon SageMaker Ground Truth, Label Studio or CVAT); full CDF with Airflow (needs a dedicated 8-GPU EKS cluster, not in the toolchain)."
+    compute: "Own AWS Batch queue cdf-labeling-queue, g7e.12xlarge (2x RTX PRO 6000 96 GB): GPU 0 vLLM Cosmos Reason 2 8B, GPU 1 CDF stages; job mounts the host Docker socket"
+    measured: "not yet measured (first run: 20 episodes)"
+    parameters: { BuildCdfLabelingImage: "true", StageLabelingAssets: "true", HuggingFaceTokenSecretName: "physical-ai/huggingface-token" }
+    prerequisites: "Hugging Face access to facebook/sam3.1 and nvidia/Cosmos-Reason2-8B (gated) and a read token in Secrets Manager before StageLabelingAssets runs"
+    license: "CDF Auto-Labeling Apache 2.0; SAM 3.1 and Cosmos Reason 2 model licenses; training export license field defaults to CC BY-NC-ND 4.0"
+    diagram: cdf-labeling-aws-architecture.png
+
 selection_rules:
   - "Humanoid locomotion RL: Isaac Lab if NVIDIA licenses are fine and sim-to-real with NVIDIA tooling matters; otherwise MuJoCo (fastest measured) or Genesis. Offer one alternative."
   - "Humanoid manipulation from demonstrations: Isaac GR00T; add Isaac Sim for closed-loop validation and Isaac Lab-Arena for benchmarking."
@@ -125,6 +139,7 @@ selection_rules:
   - "Too few demonstrations: add Cosmos to generate video variations before fine-tuning."
   - "Photoreal sensors or OpenUSD scene work: Isaac Sim."
   - "Open-source-only requirement: Genesis, MuJoCo, pi-openpi; no Isaac or Cosmos modules."
+  - "Labeling robot episodes at scale: cdf-labeling for automatic labels; add SageMaker Ground Truth when humans must review or correct them."
   - "Always set the parameters of unselected modules to false."
   - "Simulators are alternatives. Recommend one simulator for training unless the customer asks to compare."
 

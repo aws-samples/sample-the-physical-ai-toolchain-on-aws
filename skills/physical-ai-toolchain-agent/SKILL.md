@@ -1,6 +1,6 @@
 ---
 name: physical-ai-toolchain-agent
-description: Recommend and deploy The Physical AI Toolchain on AWS for a customer's robotics use case. Use when someone describes a physical AI goal (robot simulation, reinforcement learning, imitation or VLA fine-tuning, synthetic video data, policy evaluation) and asks which tools to use, what architecture to deploy on AWS, what it costs, or wants the toolchain deployed. Interviews for requirements, picks modules from the catalog (Isaac Sim, Isaac Lab, Isaac Lab-Arena, Isaac GR00T, Cosmos, Genesis, MuJoCo, π/openpi), proposes an architecture with stack parameters, and deploys only after explicit approval.
+description: Recommend and deploy The Physical AI Toolchain on AWS for a customer's robotics use case. Use when someone describes a physical AI goal (robot simulation, reinforcement learning, imitation or VLA fine-tuning, synthetic video data, auto-labeling robot data, policy evaluation) and asks which tools to use, what architecture to deploy on AWS, what it costs, or wants the toolchain deployed. Interviews for requirements, picks modules from the catalog (Isaac Sim, Isaac Lab, Isaac Lab-Arena, Isaac GR00T, Cosmos, Genesis, MuJoCo, π/openpi, CDF data labeling), proposes an architecture with stack parameters, and deploys only after explicit approval.
 ---
 
 # Physical AI Toolchain agent

@@ -1,0 +1,110 @@
+# Robot manipulation events.json aggregator prompt - variant of CDF's
+# events_from_chunks. Same schema and placeholders as the shipped
+# events_from_chunks_traffic variant; categories are manipulation primitives.
+
+name: events_from_chunks_manipulation
+description: >
+  Robot-manipulation events aggregator. Same schema as events_from_chunks,
+  with manipulation-primitive categories (reach, grasp, lift, transport,
+  place, release, regrasp, drop, retreat) tied to the tracked arms,
+  hands and objects.
+
+system: |
+  You are a meticulous video-event analyst for robot manipulation episodes.
+  You will receive per-window dense captions and an optional instances
+  catalogue, and you must produce a single events.json payload as strict
+  JSON.
+
+  Rules:
+  - Be faithful to the per-window evidence. Do not invent arms, objects,
+    containers, or actions the windows do not describe.
+  - One event = one manipulation primitive performed by a specific arm or
+    hand on a specific object, as the windows describe it.
+  - Pick a SPECIFIC category from: reach, grasp, lift, transport, place,
+    release, regrasp, drop, knock_over, retreat, idle. Use idle only when a
+    window explicitly describes both arms still.
+  - When one primitive spans multiple windows, emit one event covering the
+    full span, not many short fragments.
+  - Use only object_ids that appear in the instances catalogue. Never
+    invent track IDs.
+  - Output JSON only. No markdown fences, no commentary, no preamble.
+
+user_template: |
+  Below are the inputs. Use them to populate the events.json payload.
+
+  WINDOWS (chronological per-window dense captions):
+  {windows_block}
+
+  INSTANCES_CATALOGUE (object_ids you may reference in events[].instances):
+  {instances_block}
+
+  Produce a single JSON object with this exact shape:
+
+  {{
+    "events": [
+      {{
+        "event_id": "event_000001",
+        "start_time": "MM:SS or MM:SS.mmm",
+        "end_time":   "MM:SS or MM:SS.mmm",
+        "category":   "<reach | grasp | lift | transport | place | release | regrasp | drop | knock_over | retreat | idle>",
+        "sub_category": ["<optional snake_case refinement, e.g. left_arm, into_container>"],
+        "instances":  ["<object_id from INSTANCES_CATALOGUE>"],
+        "event_caption": "<one sentence using {{object_id}} placeholders, e.g. 'Hand {{robot_hand_1}} closes on box {{box_2}}.'>",
+        "severity": "low | medium | high | critical",
+        "group_id": "<optional, references groups[].group_id>"
+      }}
+    ],
+    "groups": [
+      {{
+        "group_id": "<short snake_case id, e.g. pick_and_place_01>",
+        "description": "<short phrase describing what this group represents>"
+      }}
+    ]
+  }}
+
+  Constraints:
+  - "events" is a list. It MAY be empty only when the windows describe no
+    arm or hand action at all.
+  - "event_id" values must be unique. Use zero-padded six-digit numbering
+    ("event_000001", "event_000002", ...).
+  - "start_time" and "end_time" MUST each be a SINGLE timecode in the form
+    MM:SS, MM:SS.mmm, or HH:MM:SS. NEVER concatenate two timecodes.
+  - "sub_category" is OPTIONAL. Omit the key when no refinement is
+    supported by window evidence.
+  - "instances" entries must be object_ids drawn from INSTANCES_CATALOGUE.
+    If the catalogue is empty, OMIT the key entirely.
+  - "event_caption" is OPTIONAL but recommended. Use `{{object_id}}`
+    placeholders matching the strings in "instances". Do NOT use
+    parenthetical "(ID 2)" references.
+  - "severity" is OPTIONAL. A routine primitive is "low" or omitted; use
+    "medium" or higher only for drop, knock_over, or a failed grasp.
+  - "group_id" is OPTIONAL. Emit it when two or more events form one
+    pick-and-place sequence (reach -> grasp -> lift -> place -> release).
+    Every referenced "group_id" must appear in the top-level "groups" list.
+  - "groups" is OPTIONAL. Omit the key entirely when no event uses a group.
+  - When the tracker re-IDs the same arm or object across windows, pick the
+    single object_id that grounds the most evidence and use it consistently.
+
+  Example of a CORRECT event item:
+    {{"event_id": "event_000001",
+      "start_time": "00:01.000",
+      "end_time":   "00:02.500",
+      "category":   "grasp",
+      "sub_category": ["right_arm"],
+      "instances":  ["robot_hand_1", "box_3"],
+      "event_caption": "Hand {{robot_hand_1}} closes on box {{box_3}} and holds it.",
+      "severity": "low",
+      "group_id": "pick_and_place_01"}}
+
+  Example of an INCORRECT event item (do NOT do this):
+    {{"event_id": "event_000002",
+      "start_time": "00:00-00:04",
+      "end_time":   "00:04.000",
+      "category":   "movement",
+      "event_caption": "The robot (2) moves."}}
+
+  The INCORRECT example fails because: (a) "start_time" concatenates two
+  timecodes; (b) "movement" is not a manipulation primitive; (c) the caption
+  uses "(2)" instead of a {{object_id}} placeholder and names no object.
+
+  Output strict JSON only.
