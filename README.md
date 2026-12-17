@@ -38,7 +38,7 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 
 ## Toolchain Components
 
-| Component | Description | Deploy (Terraform) | Get Started | Status |
+| Component | Description | Deploy | Get Started | Status |
 |-----------|-------------|-------------------|-------------|--------|
 | [**Foundation**](foundation/) | Shared S3 buckets, ECR repos, IAM roles, VPC, SSM parameters | `foundation/infra/` | [README](foundation/) | Available |
 | [**Cosmos**](cosmos-on-aws/) | [NVIDIA Cosmos](https://www.nvidia.com/en-us/ai/cosmos/) world generation (Predict V2V) + data augmentation (Transfer 2.5) | `cosmos-on-aws/infra/` | [README](cosmos-on-aws/) | Available |
@@ -47,10 +47,14 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 | [**DreamZero**](dreamzero-on-aws/) | Fine-tune [NVIDIA DreamZero](https://github.com/dreamzero0/dreamzero), a 14B World Action Model, with LoRA on SageMaker; automatic merge to servable weights | CDK — [standalone repo](https://github.com/aws-samples/sample-dreamzero-finetuning-on-sagemaker) | [README](dreamzero-on-aws/) | Available |
 | [**Isaac Sim**](isaac-sim-on-aws/) | [NVIDIA Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/index.html) GPU workstation for physics simulation | `isaac-sim-on-aws/infra/` | [README](isaac-sim-on-aws/) | Available |
 | [**OSMO**](osmo-on-aws/) | [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) 6.3 orchestration on EKS - control plane, compute, GPU scheduling | `osmo-on-aws/001-iac/` | [README](osmo-on-aws/) | Available |
-| *Edge Deployment* | Model packaging to [Jetson](https://developer.nvidia.com/embedded-computing) via EKS Hybrid Nodes + Greengrass | Planned | - | Planned |
 | [**Strands Agents**](strands-agents-on-aws/) | Natural-language robot orchestration with [Strands Agents](https://strandsagents.com) SDK + [strands-robots](https://github.com/strands-labs/robots) (MuJoCo sim by default, real hardware opt-in); Amazon Bedrock AgentCore hosted runtime planned | (control plane) | [README](strands-agents-on-aws/) | Available |
 | [**Isaac Lab Arena Evaluation**](isaac-lab-arena-on-aws/) | GR00T closed-loop evaluation, checkpoint integrity validation, and gated SageMaker registration | `isaac-lab-arena-on-aws/infra/` | [README](isaac-lab-arena-on-aws/) | Preview — see [validation status](isaac-lab-arena-on-aws/README.md#accepted-reference-runs) |
 | [**SimFoundry**](simfoundry-on-aws/) | Phone video → physics-ready Isaac Sim USD assets with [NVlabs SimFoundry](https://github.com/NVlabs/SimFoundry) on AWS Deadline Cloud, Claude on Bedrock; one job reconstructs, exports and settle-checks every object | `simfoundry-on-aws/infra/` | [README](simfoundry-on-aws/) | Preview — see [validation](simfoundry-on-aws/README.md#validated) |
+| [**Genesis**](genesis-on-aws/) | [Genesis World](https://github.com/Genesis-Embodied-AI/genesis-world) Unitree G1 walking policy with RSL-RL PPO on AWS Batch, plus the Genesis viewer on the DCV workstation | Workshop stack (`BuildGenesisImage`) | [README](genesis-on-aws/) | Available |
+| [**MuJoCo**](mujoco-on-aws/) | [MuJoCo](https://github.com/google-deepmind/mujoco) and [MuJoCo Warp](https://github.com/google-deepmind/mujoco_warp) Unitree G1 walking policy with RSL-RL PPO on AWS Batch, same task as Genesis for a side-by-side comparison | Workshop stack (`BuildMujocoImage`) | [README](mujoco-on-aws/) | Available |
+| [**π (openpi)**](openpi-on-aws/) | Fine-tune Physical Intelligence [π0.5](https://www.physicalintelligence.company/blog/pi05) with [openpi](https://github.com/Physical-Intelligence/openpi) LoRA on the LIBERO Franka dataset on AWS Batch | Workshop stack (`BuildOpenpiImage`, `StageOpenpiAssets`) | [README](openpi-on-aws/) | Available |
+| [**Data labeling (CDF)**](cdf-labeling-on-aws/) | Auto-label LeRobot robot episodes with [NVIDIA Cosmos Data Factory Auto-Labeling](https://github.com/NVIDIA/cdf-auto-labeling) on AWS Batch: SAM 3.1 tracking, Cosmos Reason 2 captions, visual QA, events and a training export | Workshop stack (`BuildCdfLabelingImage`, `StageLabelingAssets`) | [README](cdf-labeling-on-aws/) | Preview — first run pending |
+| [**Physical AI Toolchain Agent**](skills/physical-ai-toolchain-agent/) | Agent skill that interviews for a robotics use case, recommends modules from a catalog, proposes the architecture and stack parameters, and deploys after approval | (agent skill) | [SKILL.md](skills/physical-ai-toolchain-agent/SKILL.md) | Available |
 
 ---
 
