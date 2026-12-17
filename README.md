@@ -68,7 +68,7 @@ Its recommendations come from [references/catalog.yaml](skills/physical-ai-toolc
 
 **Install:** copy `skills/physical-ai-toolchain-agent/` into your agent's skills directory (for example `~/.kiro/skills/` for Kiro or `.claude/skills/` for Claude Code), then describe your use case.
 
-### Example 1: Humanoid walking with open-source tools only
+### Example: Humanoid walking with open-source tools only
 
 **Input**
 
@@ -95,41 +95,6 @@ Architecture
 Stack parameters
   BuildMujocoImage=true   BuildGenesisImage=false   BuildLabImages=false
   BuildGr00tImage=false   BuildOpenpiImage=false    BuildCdfLabelingImage=false
-
-Saved physical-ai-plan.yaml. Approve it (stack, account, Region) to create the change set.
-```
-
-### Example 2: Label robot demonstration data
-
-**Input**
-
-```text
-We have about 200 teleoperation episodes of a humanoid picking up boxes, in LeRobot
-format. We need labels at scale for training, and the data must stay in our account.
-```
-
-**Output (abridged)**
-
-```text
-Spec: goal=data labeling, robot=humanoid (LeRobot v2 video episodes), data stays in account
-
-Recommendation
-  Primary: Data labeling on AWS (CDF Auto-Labeling) - SAM 3.1 tracks the hands and objects,
-           Cosmos Reason 2 8B captions each episode, answers a task question bank and extracts
-           grasp/lift/place events; both models run on the instance, nothing leaves the account
-  Add-on:  Amazon SageMaker Ground Truth if people must review or correct the labels
-
-Architecture
-  Review labeling setup -> Label episodes on AWS Batch (own queue cdf-labeling-queue,
-  one g6e.4xlarge) -> Review labels in s3://<DataBucketName>/labeling/runs/<JOB_ID>/
-
-Stack parameters
-  BuildCdfLabelingImage=true   StageLabelingAssets=true
-  HuggingFaceTokenSecretName=physical-ai/hf-token   (all other modules false)
-
-Prerequisites
-  Hugging Face access to facebook/sam3.1 and nvidia/Cosmos-Reason2-8B (both gated),
-  and a read token in AWS Secrets Manager before the asset staging build runs.
 
 Saved physical-ai-plan.yaml. Approve it (stack, account, Region) to create the change set.
 ```
