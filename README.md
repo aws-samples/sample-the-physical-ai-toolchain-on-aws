@@ -27,12 +27,12 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 | Pillar 1 | Pillar 2 | Pillar 3 | Pillar 4 |
 |----------|----------|----------|----------|
 | **Synthetic Data Generation** | **Model Training** | **SIL Simulation** | **Sim-to-Real / HIL** |
-| Scene composition, domain randomization, curriculum-aware augmentation | Distributed training, RL, hyperparameter search, checkpoint promotion | Physics-accurate validation, adversarial scenarios, regression gating | Domain adaptation, safety monitoring, digital twin sync, deployment scoring |
-| *[Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/index.html) + [Cosmos](https://www.nvidia.com/en-us/ai/cosmos/)* | *[GR00T](https://developer.nvidia.com/isaac/gr00t), [DreamZero](https://github.com/dreamzero0/dreamzero), [Isaac Lab](https://isaac-sim.github.io/IsaacLab/main/index.html)* | *[Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/index.html)* | *[Jetson](https://developer.nvidia.com/embedded-computing) / RTX* |
+| Scene composition, sim-ready assets, video augmentation, auto-labeling | Imitation learning, VLA fine-tuning, GPU-parallel RL, checkpoint promotion | Physics-accurate validation, closed-loop benchmarks, regression gating | Domain adaptation, safety monitoring, digital twin sync, deployment scoring |
+| *[Isaac Sim](isaac-sim-on-aws/), [Cosmos](cosmos-on-aws/), [SimFoundry](simfoundry-on-aws/), [Cosmos Data Factory labeling](cdf-labeling-on-aws/)* | *[Isaac GR00T](isaac-gr00t-on-aws/), [DreamZero](dreamzero-on-aws/), [π0.5 (openpi)](openpi-on-aws/), [Isaac Lab](isaac-lab-on-aws/), [Genesis](genesis-on-aws/), [MuJoCo](mujoco-on-aws/)* | *[Isaac Sim](isaac-sim-on-aws/), [Isaac Lab-Arena](isaac-lab-arena-on-aws/)* | *[Jetson](https://developer.nvidia.com/embedded-computing) / RTX* |
 
 **Data → Train → Validate → Deploy → Feedback → Generate** — a closed loop of continuous model improvement.
 
-**Orchestration** spans the entire cycle — [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) coordinates task scheduling, data flow, dependency resolution, and resource allocation across heterogeneous compute. At the agentic layer, [**Strands Agents**](strands-agents-on-aws/) drive robots in natural language and close the loop — turning a trained policy into robot behavior, then deciding what to generate or train next.
+**Orchestration** spans the entire cycle — [NVIDIA OSMO](https://nvidia.github.io/OSMO/main/user_guide/index.html) coordinates task scheduling, data flow, dependency resolution, and resource allocation across heterogeneous compute. At the agentic layer, [**Strands Agents**](strands-agents-on-aws/) drive robots in natural language and close the loop — turning a trained policy into robot behavior, then deciding what to generate or train next — and the [**Physical AI Toolchain Agent**](skills/physical-ai-toolchain-agent/) turns a robotics use case into the right modules, an AWS architecture and a deployed stack.
 
 ---
 
