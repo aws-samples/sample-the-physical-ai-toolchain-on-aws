@@ -6,10 +6,14 @@
 # 2. Lists the episode videos for one camera of a LeRobot v2 dataset in Amazon S3.
 # 3. Converts each video from AV1 to H.264 (CDF decodes H.264, VP9 and MPEG-4 Part 2).
 # 4. Pulls the CDF stage images from NGC and tags them with the local names the runner expects.
-# 5. Serves Cosmos Reason 2 8B with vLLM on one GPU (OpenAI-compatible, localhost:8000).
+# 5. Serves Cosmos Reason 2 8B with vLLM (OpenAI-compatible, localhost:8000).
 # 6. Runs the CDF workflow runner: SAM 3.1 detection and tracking, captioning, visual QA and
-#    reasoning on the other GPU, then the training export.
+#    reasoning, then the training export.
 # 7. Uploads inputs, labels, export and logs to s3://<DATA_BUCKET>/<RUNS_PREFIX>/<JOB_ID>/.
+#
+# By default vLLM and the stages share GPU 0 (one NVIDIA L40S 48 GB on a g6e.4xlarge): vLLM takes
+# VLLM_GPU_MEMORY of it and SAM 3.1 uses the rest. On a multi-GPU instance set STAGE_GPU=1 and
+# VLLM_GPU_MEMORY=0.90 to give each its own GPU.
 #
 # The runner starts every stage with `docker run` against the host Docker daemon (the job
 # definition mounts /var/run/docker.sock). The runner bind-mounts host paths at the same path in
@@ -29,7 +33,8 @@
 #   WORK_ROOT       (optional) default /var/lib/cdf-labeling
 #   VLLM_IMAGE      (optional) default vllm/vllm-openai:v0.11.0
 #   VLLM_GPU        (optional) default 0
-#   STAGE_GPU       (optional) default 1
+#   STAGE_GPU       (optional) default 0
+#   VLLM_GPU_MEMORY (optional) default 0.50; fraction of VLLM_GPU's memory vLLM may use
 #   CDF_REGISTRY    (optional) default nvcr.io/nvidia
 #   CDF_TAG         (optional) default 1.1.0
 set -euo pipefail
@@ -48,7 +53,8 @@ POLICY="${POLICY:-fail}"
 WORK_ROOT="${WORK_ROOT:-/var/lib/cdf-labeling}"
 VLLM_IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:v0.11.0}"
 VLLM_GPU="${VLLM_GPU:-0}"
-STAGE_GPU="${STAGE_GPU:-1}"
+STAGE_GPU="${STAGE_GPU:-0}"
+VLLM_GPU_MEMORY="${VLLM_GPU_MEMORY:-0.50}"
 CDF_REGISTRY="${CDF_REGISTRY:-nvcr.io/nvidia}"
 CDF_TAG="${CDF_TAG:-1.1.0}"
 SERVED_MODEL="nvidia/Cosmos-Reason2-8B"
@@ -152,7 +158,7 @@ docker run -d --name "$VLLM_NAME" --gpus "device=${VLLM_GPU}" --network host --i
   -v "${MODELS}/Cosmos-Reason2-8B:/models/Cosmos-Reason2-8B:ro" \
   --entrypoint vllm "$VLLM_IMAGE" serve /models/Cosmos-Reason2-8B \
   --served-model-name "$SERVED_MODEL" --port "$VLLM_PORT" --max-model-len 16384 \
-  --gpu-memory-utilization 0.90 --reasoning-parser qwen3 \
+  --gpu-memory-utilization "$VLLM_GPU_MEMORY" --reasoning-parser qwen3 \
   --limit-mm-per-prompt '{"image": 32, "video": 1}' >/dev/null
 for _ in $(seq 1 180); do
   docker logs "$VLLM_NAME" 2>&1 | grep -q "Application startup complete" && break

@@ -2,7 +2,7 @@
 
 Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Auto-Labeling](https://github.com/NVIDIA/cdf-auto-labeling) on AWS Batch. The job reads a LeRobot v2 dataset from Amazon S3 and writes per-episode object tracks, dense captions, visual QA, reasoning labels (events, summaries, QA) and a Cosmos Reason training export back to the same bucket.
 
-- **One GPU instance per job:** a `g7e.12xlarge` (2× NVIDIA RTX PRO 6000 Blackwell, 96 GB each). GPU 0 serves Cosmos Reason 2 8B with vLLM. GPU 1 runs the CDF stage containers.
+- **One GPU instance per job:** a `g6e.4xlarge` (one NVIDIA L40S, 48 GB). vLLM serves Cosmos Reason 2 8B in half of the GPU memory, and the CDF stage containers use the other half.
 - **Nothing leaves the account:** the vision-language model runs on the instance, and the models are staged once into the data bucket.
 - **Source data is read-only:** results go under `labeling/` in the data bucket.
 
@@ -23,8 +23,8 @@ Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Au
 2. Lists `videos/chunk-*/<CAMERA>/episode_NNNNNN.mp4` under `SOURCE_PREFIX` and keeps the first `MAX_EPISODES`.
 3. Converts each video from AV1 to H.264. CDF decodes H.264, VP9 and MPEG-4 Part 2, not AV1.
 4. Pulls the CDF stage images from NGC and tags them with the local names the workflow runner uses.
-5. Starts vLLM with Cosmos Reason 2 8B on GPU 0 at `http://localhost:8000/v1`.
-6. Runs the CDF workflow runner with `cookbooks/robot-video-v1`: SAM 3.1 detection and tracking → captioning → visual QA → reasoning → training export, on GPU 1.
+5. Starts vLLM with Cosmos Reason 2 8B at `http://localhost:8000/v1`, limited to `VLLM_GPU_MEMORY` (default `0.50`) of the GPU.
+6. Runs the CDF workflow runner with `cookbooks/robot-video-v1`: SAM 3.1 detection and tracking → captioning → visual QA → reasoning → training export, on the same GPU.
 7. Uploads everything to `s3://<DataBucketName>/labeling/runs/<JOB_ID>/`, including on failure.
 
 The CDF workflow runner starts each stage with `docker run`. The job definition therefore mounts the host's `/var/run/docker.sock`, and the stage containers run next to the job container on the same instance. The runner bind-mounts host paths at the same path inside each stage, so the job also mounts the host directory `/var/lib/cdf-labeling` at `/var/lib/cdf-labeling`. Give the job a dedicated compute environment: a container with the Docker socket controls the instance's Docker daemon.
@@ -65,14 +65,14 @@ s3://<DataBucketName>/
 
 | Setting | Value |
 |---|---|
-| Instance type | `g7e.12xlarge`, one job per instance |
-| Resources | 46 vCPUs, 409600 MiB memory, 2 GPUs |
+| Instance type | `g6e.4xlarge`, one job per instance |
+| Resources | 16 vCPUs, 122880 MiB memory, 1 GPU |
 | Command | `["/opt/cdf-labeling-on-aws/batch-label.sh"]` |
 | Volumes | host `/var/run/docker.sock` → `/var/run/docker.sock`; host `/var/lib/cdf-labeling` → `/var/lib/cdf-labeling` |
 | Environment | `DATA_BUCKET=<DataBucketName>`, `MAX_EPISODES=20` |
 | Job role | read `teleoperation-data/*` and `labeling/assets/*`, write `labeling/runs/*` |
 
-Optional environment variables: `SOURCE_PREFIX`, `CAMERA`, `COOKBOOK`, `EXPORT_FORMAT` (`cosmos-reason-v1.0`, `tao-vl-reason-v1.0` or `none`), `POLICY` (`fail` or `warn`), `VLLM_IMAGE`, `VLLM_GPU`, `STAGE_GPU`, `CDF_TAG`.
+Optional environment variables: `SOURCE_PREFIX`, `CAMERA`, `COOKBOOK`, `EXPORT_FORMAT` (`cosmos-reason-v1.0`, `tao-vl-reason-v1.0` or `none`), `POLICY` (`fail` or `warn`), `VLLM_IMAGE`, `VLLM_GPU`, `STAGE_GPU`, `VLLM_GPU_MEMORY`, `CDF_TAG`. On an instance with two or more GPUs, set `STAGE_GPU=1` and `VLLM_GPU_MEMORY=0.90` to give vLLM and the stages a GPU each.
 
 ## Quick start
 
@@ -81,7 +81,7 @@ Optional environment variables: `SOURCE_PREFIX`, `CAMERA`, `COOKBOOK`, `EXPORT_F
 ./build-cdf-labeling-image.sh     # prints CDF_LABELING_IMAGE_URI
 ```
 
-Then create the job definition with the settings above and submit it to the `g7e.12xlarge` job queue.
+Then create the job definition with the settings above and submit it to the `g6e.4xlarge` job queue.
 
 ## Licenses
 
