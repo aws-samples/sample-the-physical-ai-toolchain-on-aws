@@ -449,10 +449,10 @@ procedural randomization provides.
 ## Production Path: EKS + Cosmos 3 Flywheel
 
 For production-scale generation (thousands of videos, continuous flywheel loop), deploy
-the vLLM-Omni server on **Amazon EKS** instead of bare EC2. The Kubernetes manifest
-is at `kubernetes/generate-vllm-omni-super.yaml` (adapted from the validated
-[awslabs/awsome-distributed-ai/cosmos3](https://github.com/awslabs/awsome-distributed-ai/tree/main/3.test_cases/pytorch/cosmos3)
-reference, MIT-0).
+the vLLM-Omni server on **Amazon EKS** instead of bare EC2. The Helm chart is at
+[`cosmos-on-aws/charts/cosmos3/`](../cosmos-on-aws/charts/cosmos3/), deployed by
+`cosmos-on-aws/cosmos-service.sh`; see the
+[EKS deployment guide](../cosmos-on-aws/eks-deployment-guide.md).
 
 ---
 
