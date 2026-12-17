@@ -1,0 +1,134 @@
+# Module catalog for the physical-ai-toolchain-agent skill.
+# Source of truth for recommendations. Measured values come from validated workshop runs in
+# us-east-2 (December 2026); update them here when a module changes.
+version: 1
+regions: [us-east-1, us-east-2, us-west-2, eu-central-1]
+template: aws-pai-toolchain.yaml   # bring-your-own-account template from the workshop repo (assets/)
+diagrams_base: static/             # architecture PNG and .drawio files in the workshop repo
+
+base:
+  # Always deployed by the stack.
+  resources:
+    - "VPC with a public subnet (AZ A) and a private subnet (AZ B), NAT gateway, VPC flow logs"
+    - "Amazon DCV GPU workstation (Isaac Sim Marketplace AMI); g7.12xlarge in the workshop"
+    - "Amazon S3 data bucket physical-ai-data-<ACCOUNT_ID>, Amazon EFS"
+    - "AWS Batch launch template (GPU ECS AMI, 250 GiB root) and instance profile"
+  parameters:
+    WorkstationInstanceType: "g6e.* (validated default), g7.*, g7e.*; check AZ offerings"
+    AvailabilityZoneA: "AZ of the workstation; match any workstation capacity reservation"
+    AvailabilityZoneB: "AZ of Batch and EKS GPU nodes; match any GPU capacity reservation"
+    AllowedCidr: "client IP/32 for DCV TCP 8443"
+  license: "NVIDIA Isaac Sim (Marketplace AMI terms)"
+
+modules:
+  isaac-sim:
+    title: Isaac Sim on AWS
+    goal: [scene building, closed-loop policy validation, photoreal sensor simulation]
+    robots: [humanoid, arm, mobile manipulator, any USD robot]
+    use_when: "Photoreal rendering, RTX sensors, OpenUSD scenes, or interactive validation in a GUI are needed."
+    avoid_when: "Only fast headless physics for RL is needed and NVIDIA licenses are not acceptable."
+    compute: "Existing DCV workstation; no extra AWS resources"
+    measured: "About 30 min Astra scene building; about 90 min policy validation"
+    parameters: {}
+    license: NVIDIA Isaac Sim
+    diagram: isaac-sim-aws-architecture.png
+
+  isaac-lab:
+    title: Isaac Lab on AWS
+    goal: [locomotion RL, manipulation RL]
+    robots: [humanoid, arm, quadruped]
+    use_when: "GPU-parallel RL with Isaac Sim physics and Isaac Lab tasks; sim-to-real with the NVIDIA stack."
+    avoid_when: "NVIDIA licenses are not acceptable, or the customer wants the lightest RL stack."
+    compute: "AWS Batch GPU job (g7e.12xlarge on the lab page), 4,096 envs"
+    measured: "10-30 min for a 100-iteration run once the image exists; image build about 2.5 h at stack create"
+    parameters: { BuildLabImages: "true", NgcApiKey: "<required, or CentralBaseImageUri>" }
+    outputs: "RSL-RL checkpoints and TensorBoard data in S3; logs in CloudWatch"
+    license: "Isaac Lab BSD-3/Apache 2.0 on NVIDIA Isaac Sim"
+    diagram: isaac-lab-aws-architecture.png
+
+  isaac-lab-arena:
+    title: Isaac Lab-Arena on AWS
+    goal: [policy evaluation, benchmarking]
+    robots: [humanoid]
+    requires: [isaac-gr00t or isaac-lab checkpoints]
+    use_when: "Repeatable software-in-the-loop evaluation with success, fall and tracking metrics."
+    compute: "AWS Batch g7e.12xlarge jobs"
+    measured: "About 1 h for a GR00T evaluation, 45 min for RL; most is the first image pull"
+    parameters: { BuildLabImages: "true", NgcApiKey: "<required, or CentralBaseImageUri>" }
+    license: NVIDIA Isaac Sim and Isaac Lab
+    diagram: isaac-lab-arena-aws-architecture.png
+
+  isaac-gr00t:
+    title: Isaac GR00T on AWS
+    goal: [VLA fine-tuning, imitation learning from demonstrations]
+    robots: [humanoid]
+    data: "LeRobot-format teleoperation demonstrations (201 Unitree G1 pick-and-place episodes in the workshop)"
+    use_when: "Humanoid manipulation from demonstrations with a humanoid-pretrained foundation model."
+    avoid_when: "The robot is a single arm and open (non-NVIDIA) weights are preferred; consider pi-openpi."
+    compute: "AWS Batch g7e.12xlarge (2x RTX PRO 6000 Blackwell)"
+    measured: "15-step preflight about 17 min, about $0.85; 10,000 steps about 8.5 h on g6e.4xlarge"
+    parameters: { BuildGr00tImage: "true", NgcApiKey: "<or CentralBaseImageUri>" }
+    license: NVIDIA Isaac GR00T N1.7 model terms
+    diagram: isaac-gr00t-aws-architecture.png
+
+  cosmos:
+    title: Cosmos on AWS
+    goal: [synthetic video data, data augmentation]
+    robots: [any, video based]
+    use_when: "Multiply demonstration data by generating world-video variations (edge-control video-to-video)."
+    compute: "Amazon EKS with one g7e.12xlarge GPU node (EksGpuInstanceType)"
+    measured: "About 51 min for the first generation including startup and scale-down; about 17 min per extra prompt"
+    parameters: { DeployEksCluster: "true", EksGpuInstanceType: "g7e.12xlarge or g6e.4xlarge" }
+    notes: "EKS Terraform runs in CodeBuild after the stack completes (about 20-45 min). Tear down with the Terraform destroy build before deleting the stack."
+    license: NVIDIA Cosmos model terms
+    diagram: cosmos-aws-helm-architecture.png
+
+  genesis:
+    title: Genesis on AWS
+    goal: [locomotion RL, manipulation RL, simulator choice]
+    robots: [humanoid]
+    use_when: "Open-source (Apache 2.0) GPU-parallel simulator with a Python API; multi-material scenes."
+    compute: "Own AWS Batch queue genesis-g1-queue, g6e.4xlarge (L40S)"
+    measured: "G1 walking: 1,500 iterations in 585.5 s, 4,096 envs; fixed-base pick 94% success at 1,000 iterations; image build about 6 min"
+    parameters: { BuildGenesisImage: "true" }
+    license: Apache 2.0
+    diagram: genesis-aws-architecture.png
+
+  mujoco:
+    title: MuJoCo on AWS
+    goal: [locomotion RL, simulator choice]
+    robots: [humanoid, arm, any MJCF robot]
+    use_when: "Leanest open-source rigid-body stack; MuJoCo Warp for GPU-parallel RL; MuJoCo Menagerie models."
+    compute: "Own AWS Batch queue mujoco-g1-queue, g6e.4xlarge (L40S)"
+    measured: "G1 walking: 1,500 iterations in 483.7 s, about 305,000 env-steps/s; 4,096 worlds at 3.2M env-steps/s on the workstation; image build about 5.5 min"
+    parameters: { BuildMujocoImage: "true" }
+    license: Apache 2.0
+    diagram: mujoco-aws-architecture.png
+
+  pi-openpi:
+    title: π on AWS
+    goal: [VLA fine-tuning, imitation learning from demonstrations]
+    robots: [arm]
+    data: "LIBERO Franka Panda, LeRobot format (1,693 episodes, CC-BY-4.0); custom LeRobot datasets need an openpi data config"
+    use_when: "Robot-arm manipulation with an open-weight VLA (Physical Intelligence pi0.5)."
+    avoid_when: "Humanoid embodiment (pi0.5 was not pretrained on humanoids); the customer asks for pi1 (no open weights, API only)."
+    compute: "Own AWS Batch queue pi05-libero-queue, g6e.4xlarge (L40S 48 GB), LoRA"
+    measured: "300 steps: about 50 min per job (assets 4 min, norm stats 17 min, training 25 min); 4.1 s/step at batch 32; 30,000 steps about 35 h; image build 23 min, asset staging 13 min"
+    parameters: { BuildOpenpiImage: "true", StageOpenpiAssets: "true" }
+    license: "openpi code Apache 2.0; check the pi0.5 weight terms (PaliGemma based)"
+    diagram: openpi-aws-architecture.png
+
+selection_rules:
+  - "Humanoid locomotion RL: Isaac Lab if NVIDIA licenses are fine and sim-to-real with NVIDIA tooling matters; otherwise MuJoCo (fastest measured) or Genesis. Offer one alternative."
+  - "Humanoid manipulation from demonstrations: Isaac GR00T; add Isaac Sim for closed-loop validation and Isaac Lab-Arena for benchmarking."
+  - "Single-arm manipulation from demonstrations with open weights: pi-openpi."
+  - "Too few demonstrations: add Cosmos to generate video variations before fine-tuning."
+  - "Photoreal sensors or OpenUSD scene work: Isaac Sim."
+  - "Open-source-only requirement: Genesis, MuJoCo, pi-openpi; no Isaac or Cosmos modules."
+  - "Always set the parameters of unselected modules to false."
+  - "Simulators are alternatives. Recommend one simulator for training unless the customer asks to compare."
+
+unsupported:
+  - "Physical Intelligence pi1: weights not released (API beta, waitlist)."
+  - "pi0.6 / pi*0.6 / pi0.7: not released."
+  - "Multi-node training: not in the toolchain modules."
