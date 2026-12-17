@@ -58,6 +58,86 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 
 ---
 
+## Physical AI Toolchain Agent
+
+The [Physical AI Toolchain Agent](skills/physical-ai-toolchain-agent/) is an agent skill that acts as a solutions architect for this toolchain. Describe a robotics goal in plain language, and the agent picks the modules, proposes an AWS architecture with the exact stack parameters, and deploys it in your account only after you approve the plan.
+
+Its recommendations come from [references/catalog.yaml](skills/physical-ai-toolchain-agent/references/catalog.yaml), which records each module's use cases, instance types, measured run times, licenses and stack parameters from validated workshop runs.
+
+**Flow:** Interview → Recommend → Propose architecture (`physical-ai-plan.yaml`) → Approval gate → Deploy with a CloudFormation change set → Hand off stack outputs and lab pages.
+
+**Install:** copy `skills/physical-ai-toolchain-agent/` into your agent's skills directory (for example `~/.kiro/skills/` for Kiro or `.claude/skills/` for Claude Code), then describe your use case.
+
+### Example 1: Humanoid walking with open-source tools only
+
+**Input**
+
+```text
+I want to train a Unitree G1 to walk with reinforcement learning. We can only use
+open-source tools. Headless training is fine, but I'd like to watch the policy afterwards.
+```
+
+**Output (abridged)**
+
+```text
+Spec: goal=locomotion RL, robot=Unitree G1, licensing=open source only, GUI=playback only
+
+Recommendation
+  Primary:     MuJoCo on AWS  - Apache 2.0, fastest measured run: 1,500 PPO iterations
+                                in 483.7 s on one g6e.4xlarge (L40S), about 305,000 env-steps/s
+  Alternative: Genesis on AWS - Apache 2.0, same G1 task and algorithm, 1,500 iterations
+                                in 585.5 s; choose it for multi-material scenes
+
+Architecture
+  Review setup -> Train on AWS Batch (own queue mujoco-g1-queue) -> Play back on the DCV workstation
+  Outputs: RSL-RL checkpoints in s3://<DataBucketName>/, logs in CloudWatch
+
+Stack parameters
+  BuildMujocoImage=true   BuildGenesisImage=false   BuildLabImages=false
+  BuildGr00tImage=false   BuildOpenpiImage=false    BuildCdfLabelingImage=false
+
+Saved physical-ai-plan.yaml. Approve it (stack, account, Region) to create the change set.
+```
+
+### Example 2: Label robot demonstration data
+
+**Input**
+
+```text
+We have about 200 teleoperation episodes of a humanoid picking up boxes, in LeRobot
+format. We need labels at scale for training, and the data must stay in our account.
+```
+
+**Output (abridged)**
+
+```text
+Spec: goal=data labeling, robot=humanoid (LeRobot v2 video episodes), data stays in account
+
+Recommendation
+  Primary: Data labeling on AWS (CDF Auto-Labeling) - SAM 3.1 tracks the hands and objects,
+           Cosmos Reason 2 8B captions each episode, answers a task question bank and extracts
+           grasp/lift/place events; both models run on the instance, nothing leaves the account
+  Add-on:  Amazon SageMaker Ground Truth if people must review or correct the labels
+
+Architecture
+  Review labeling setup -> Label episodes on AWS Batch (own queue cdf-labeling-queue,
+  one g6e.4xlarge) -> Review labels in s3://<DataBucketName>/labeling/runs/<JOB_ID>/
+
+Stack parameters
+  BuildCdfLabelingImage=true   StageLabelingAssets=true
+  HuggingFaceTokenSecretName=physical-ai/hf-token   (all other modules false)
+
+Prerequisites
+  Hugging Face access to facebook/sam3.1 and nvidia/Cosmos-Reason2-8B (both gated),
+  and a read token in AWS Secrets Manager before the asset staging build runs.
+
+Saved physical-ai-plan.yaml. Approve it (stack, account, Region) to create the change set.
+```
+
+The agent creates billable resources only after the approval gate, deploys with a change set it shows you first, and waits for the provisioning CodeBuild builds to succeed before it reports the stack as ready.
+
+---
+
 ## Architecture
 
 ![AWS Physical AI Toolkit Architecture](arch-diagram.png)
@@ -68,18 +148,6 @@ The flywheel consists of four pillars with an **Agentic AI Orchestration Layer**
 3. **World Generation** — Generate new synthetic demos with Cosmos 3 Predict, or restyle existing video with Cosmos Transfer 2.5
 4. **Train (Reinforcement Learning)** — Train a policy from scratch in Isaac Lab (4096 parallel environments on one GPU)
 5. **Deploy** — Export to TensorRT, deploy to robot fleet via Greengrass
-
----
-
-## How It Maps to AWS
-
-| Flywheel Stage | AWS Compute | Supporting Services |
-|----------------|-------------|---------------------|
-| **Synthetic Data Generation** | Amazon EC2 (G6e / L40S, P5 / H100) on EKS | Amazon S3, Amazon ECR, [NVIDIA NGC](https://catalog.ngc.nvidia.com/) |
-| **Model Training** | Amazon SageMaker, AWS Batch (P5 / P6 with EFA) | Amazon S3, Amazon FSx for Lustre |
-| **SIL Simulation** | Amazon EC2 (G6e GPUs) on EKS | Amazon S3, Amazon CloudWatch |
-| **HIL / Edge Deployment** | EKS Hybrid Nodes (Jetson, RTX workstations) | AWS Site-to-Site VPN, AWS Direct Connect |
-| **Orchestration (OSMO)** | Amazon EKS (system nodes) | Amazon RDS, ElastiCache, S3, Secrets Manager, KMS |
 
 ---
 
