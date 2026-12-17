@@ -1,14 +1,6 @@
 # The Physical AI Toolchain on AWS
 
-A curated collection of reference architectures, Infrastructure as Code, and deployment automation for running the Physical AI stack on Amazon Web Services.
-
-Physical AI systems — humanoid robots, autonomous mobile robots, self-driving vehicles, and smart factories — are moving from research demonstrations to production deployments. Developing these systems requires three classes of compute working in concert:
-
-1. **High-bandwidth GPU clusters** for foundation model pre-training and post-training (fine-tuning, alignment)
-2. **Elastic mid-tier GPU capacity** for simulation and software-in-the-loop validation
-3. **Edge GPUs** ([NVIDIA Jetson Thor / AGX](https://developer.nvidia.com/embedded-computing)) inside the robot or at the edge for real-time inference
-
-This toolchain provides AWS sample code for each stage, built on AWS managed services and integrated with the NVIDIA Physical AI software ecosystem.
+The Physical AI Toolchain on AWS is open-source sample code that runs every stage of robot AI development in your own AWS account: generating and labeling robot data, training policies, and validating them in simulation, with NVIDIA tools (Isaac Sim, Isaac Lab, Isaac GR00T, Cosmos) and open-source tools (Genesis, MuJoCo, openpi). It saves teams the weeks it takes to wire simulators, models, data and GPU infrastructure together: one AWS CloudFormation stack sets up the environment, and each module runs as a tested AWS Batch job that scales to zero when idle. Customers get a proven starting point, pay for GPUs only while jobs run, can compare tools on the same robot task, and keep all their data in their own Amazon S3 bucket.
 
 ## Workshop
 
