@@ -127,7 +127,7 @@ modules:
     avoid_when: "The customer needs human annotation or review workflows (use Amazon SageMaker Ground Truth, Label Studio or CVAT); full CDF with Airflow (needs a dedicated 8-GPU EKS cluster, not in the toolchain)."
     compute: "Own AWS Batch queue cdf-labeling-queue, g7e.12xlarge (2x RTX PRO 6000 96 GB): GPU 0 vLLM Cosmos Reason 2 8B, GPU 1 CDF stages; job mounts the host Docker socket"
     measured: "not yet measured (first run: 20 episodes)"
-    parameters: { BuildCdfLabelingImage: "true", StageLabelingAssets: "true", HuggingFaceTokenSecretName: "physical-ai/huggingface-token" }
+    parameters: { BuildCdfLabelingImage: "true", StageLabelingAssets: "true", HuggingFaceTokenSecretName: "physical-ai/hf-token" }
     prerequisites: "Hugging Face access to facebook/sam3.1 and nvidia/Cosmos-Reason2-8B (gated) and a read token in Secrets Manager before StageLabelingAssets runs"
     license: "CDF Auto-Labeling Apache 2.0; SAM 3.1 and Cosmos Reason 2 model licenses; training export license field defaults to CC BY-NC-ND 4.0"
     diagram: cdf-labeling-aws-architecture.png

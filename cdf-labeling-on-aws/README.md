@@ -54,7 +54,7 @@ s3://<DataBucketName>/
 
 | File | Purpose |
 |---|---|
-| `stage-labeling-assets.sh` | Downloads SAM 3.1 and Cosmos Reason 2 8B from Hugging Face with a token from AWS Secrets Manager (`physical-ai/huggingface-token`) and uploads them, plus the cookbooks, to `labeling/assets/`. Provisioning runs it in the `<stack>-cdf-labeling-assets` CodeBuild project; it skips the models when `STAGED` exists |
+| `stage-labeling-assets.sh` | Downloads SAM 3.1 and Cosmos Reason 2 8B from Hugging Face with a token from AWS Secrets Manager (`physical-ai/hf-token`) and uploads them, plus the cookbooks, to `labeling/assets/`. Provisioning runs it in the `<stack>-cdf-labeling-assets` CodeBuild project; it skips the models when `STAGED` exists |
 | `cookbooks/robot-video-v1/` | CDF cookbook: SAM 3.1 prompts (`a robot arm`, `a robot hand`, `a blue box`, `a table`), robot-manipulation caption, evidence, MCQ and events prompts, and the question bank |
 | `Dockerfile` | Job image: `nvcr.io/nvidia/cdf-workflow-runner:1.1.0` plus the Docker CLI, FFmpeg and the AWS CLI |
 | `batch-label.sh` | Batch entrypoint (above) |

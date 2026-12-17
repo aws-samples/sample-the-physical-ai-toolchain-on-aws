@@ -8,7 +8,7 @@
 #
 # Both models are gated: accept their terms on Hugging Face with the account that owns the token.
 # The token is read from HF_TOKEN, or from the AWS Secrets Manager secret HF_TOKEN_SECRET_ID
-# (default physical-ai/huggingface-token; plain-text value, or JSON with an HF_TOKEN key).
+# (default physical-ai/hf-token; plain-text value, or JSON with an HF_TOKEN key).
 # Runs on the DCV workstation or in the <stack>-cdf-labeling-assets CodeBuild project.
 # Skips the models when labeling/assets/STAGED exists, unless FORCE_STAGE=true; the cookbook is
 # always uploaded, so prompt edits only need a re-run.
@@ -35,7 +35,7 @@ if aws s3api head-object --bucket "$BUCKET" --key "$MARKER" >/dev/null 2>&1 \
 fi
 
 if [[ -z "${HF_TOKEN:-}" ]]; then
-  SECRET_ID="${HF_TOKEN_SECRET_ID:-physical-ai/huggingface-token}"
+  SECRET_ID="${HF_TOKEN_SECRET_ID:-physical-ai/hf-token}"
   SECRET="$(aws secretsmanager get-secret-value --region "$REGION" --secret-id "$SECRET_ID" \
     --query SecretString --output text)" \
     || { echo "Set HF_TOKEN or store a Hugging Face read token in Secrets Manager as ${SECRET_ID}"; exit 1; }
