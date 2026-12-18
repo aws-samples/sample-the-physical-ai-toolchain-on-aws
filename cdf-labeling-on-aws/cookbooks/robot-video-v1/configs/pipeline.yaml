@@ -156,8 +156,10 @@ reasoning:
     enabled: true
     prompt_variant: events_from_chunks_manipulation
     prompt_dir: ../prompts/reasoning
+  # Off: on these 4-second episodes Cosmos Reason 2 8B often generates MSTED JSON until the
+  # token limit (about 13 minutes per episode with retries). The training export does not use it.
   msted:
-    enabled: true
+    enabled: false
   temporal_localization:
     enabled: true
     query_file: ../question_bank.json
