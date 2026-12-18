@@ -34,7 +34,7 @@
 #   VLLM_IMAGE      (optional) default vllm/vllm-openai:v0.11.0
 #   VLLM_GPU        (optional) default 0
 #   STAGE_GPU       (optional) default 0
-#   VLLM_GPU_MEMORY (optional) default 0.50; fraction of VLLM_GPU's memory vLLM may use
+#   VLLM_GPU_MEMORY (optional) default 0.60; fraction of VLLM_GPU's memory vLLM may use
 #   CDF_REGISTRY    (optional) default nvcr.io/nvidia
 #   CDF_TAG         (optional) default 1.1.0
 set -euo pipefail
@@ -54,7 +54,7 @@ WORK_ROOT="${WORK_ROOT:-/var/lib/cdf-labeling}"
 VLLM_IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:v0.11.0}"
 VLLM_GPU="${VLLM_GPU:-0}"
 STAGE_GPU="${STAGE_GPU:-0}"
-VLLM_GPU_MEMORY="${VLLM_GPU_MEMORY:-0.50}"
+VLLM_GPU_MEMORY="${VLLM_GPU_MEMORY:-0.60}"
 CDF_REGISTRY="${CDF_REGISTRY:-nvcr.io/nvidia}"
 CDF_TAG="${CDF_TAG:-1.1.0}"
 SERVED_MODEL="nvidia/Cosmos-Reason2-8B"
@@ -152,6 +152,15 @@ done
 docker pull -q "$VLLM_IMAGE" >/dev/null
 log "Images ready in $(( $(date +%s) - T0 )) s"
 
+vllm_failed() {
+  # Keep the whole vLLM log (the root cause is usually far above the final traceback) and print
+  # its error lines, then stop.
+  docker logs "$VLLM_NAME" > "$WORK/logs/vllm.log" 2>&1 || true
+  grep -n -E "Error|error:|CUDA out of memory|KV cache|No available memory|ValueError" "$WORK/logs/vllm.log" | tail -20 || true
+  echo "$1. Full log: ${DEST}/logs/vllm.log"
+  exit 1
+}
+
 # 5. Cosmos Reason 2 8B on GPU ${VLLM_GPU}, host network, so stage containers reach localhost:8000.
 docker rm -f "$VLLM_NAME" >/dev/null 2>&1 || true
 docker run -d --name "$VLLM_NAME" --gpus "device=${VLLM_GPU}" --network host --ipc host \
@@ -159,15 +168,15 @@ docker run -d --name "$VLLM_NAME" --gpus "device=${VLLM_GPU}" --network host --i
   --entrypoint vllm "$VLLM_IMAGE" serve /models/Cosmos-Reason2-8B \
   --served-model-name "$SERVED_MODEL" --port "$VLLM_PORT" --max-model-len 16384 \
   --gpu-memory-utilization "$VLLM_GPU_MEMORY" --reasoning-parser qwen3 \
-  --limit-mm-per-prompt '{"image": 32, "video": 1}' >/dev/null
+  --max-num-seqs 8 --limit-mm-per-prompt '{"image": 24, "video": 0}' >/dev/null
 for _ in $(seq 1 180); do
   docker logs "$VLLM_NAME" 2>&1 | grep -q "Application startup complete" && break
   [[ "$(docker inspect -f '{{.State.Running}}' "$VLLM_NAME")" == "true" ]] \
-    || { docker logs --tail 50 "$VLLM_NAME"; echo "vLLM exited"; exit 1; }
+    || { vllm_failed "vLLM exited"; }
   sleep 5
 done
 docker logs "$VLLM_NAME" 2>&1 | grep -q "Application startup complete" \
-  || { docker logs --tail 50 "$VLLM_NAME"; echo "vLLM did not start in 15 minutes"; exit 1; }
+  || { vllm_failed "vLLM did not start in 15 minutes"; }
 log "vLLM serving ${SERVED_MODEL} on :${VLLM_PORT} after $(( $(date +%s) - T0 )) s"
 
 # 6. CDF workflow.

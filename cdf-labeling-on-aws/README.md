@@ -2,7 +2,7 @@
 
 Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Auto-Labeling](https://github.com/NVIDIA/cdf-auto-labeling) on AWS Batch. The job reads a LeRobot v2 dataset from Amazon S3 and writes per-episode object tracks, dense captions, visual QA, reasoning labels (events, summaries, QA) and a Cosmos Reason training export back to the same bucket.
 
-- **One GPU instance per job:** a `g6e.4xlarge` (one NVIDIA L40S, 48 GB). vLLM serves Cosmos Reason 2 8B in half of the GPU memory, and the CDF stage containers use the other half.
+- **One GPU instance per job:** a `g6e.4xlarge` (one NVIDIA L40S, 48 GB). vLLM serves Cosmos Reason 2 8B in 60% of the GPU memory, and the CDF stage containers use the rest.
 - **Nothing leaves the account:** the vision-language model runs on the instance, and the models are staged once into the data bucket.
 - **Source data is read-only:** results go under `labeling/` in the data bucket.
 
@@ -23,7 +23,7 @@ Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Au
 2. Lists `videos/chunk-*/<CAMERA>/episode_NNNNNN.mp4` under `SOURCE_PREFIX` and keeps the first `MAX_EPISODES`.
 3. Converts each video from AV1 to H.264. CDF decodes H.264, VP9 and MPEG-4 Part 2, not AV1.
 4. Pulls the CDF stage images from NGC and tags them with the local names the workflow runner uses.
-5. Starts vLLM with Cosmos Reason 2 8B at `http://localhost:8000/v1`, limited to `VLLM_GPU_MEMORY` (default `0.50`) of the GPU.
+5. Starts vLLM with Cosmos Reason 2 8B at `http://localhost:8000/v1`, limited to `VLLM_GPU_MEMORY` (default `0.60`) of the GPU.
 6. Runs the CDF workflow runner with `cookbooks/robot-video-v1`: SAM 3.1 detection and tracking → captioning → visual QA → reasoning → training export, on the same GPU.
 7. Uploads everything to `s3://<DataBucketName>/labeling/runs/<JOB_ID>/`, including on failure.
 
