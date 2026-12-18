@@ -5,7 +5,9 @@
 # 1. Checks that stage-labeling-assets.sh has staged the models and cookbook.
 # 2. Lists the episode videos for one camera of a LeRobot v2 dataset in Amazon S3.
 # 3. Converts each video from AV1 to H.264 (CDF decodes H.264, VP9 and MPEG-4 Part 2).
-# 4. Pulls the CDF stage images from NGC and tags them with the local names the runner expects.
+# 4. Pulls the CDF stage images from NGC, and the SAM 3.1 detection image (NGC's plus Meta's native
+#    sam3, built by build-cdf-labeling-image.sh) from Amazon ECR, and tags them with the local names
+#    the runner expects.
 # 5. Serves Cosmos Reason 2 8B with vLLM (OpenAI-compatible, localhost:8000).
 # 6. Runs the CDF workflow runner: SAM 3.1 detection and tracking, captioning, visual QA and
 #    reasoning, then the training export.
@@ -37,6 +39,7 @@
 #   VLLM_GPU_MEMORY (optional) default 0.60; fraction of VLLM_GPU's memory vLLM may use
 #   CDF_REGISTRY    (optional) default nvcr.io/nvidia
 #   CDF_TAG         (optional) default 1.1.0
+#   DETECTION_IMAGE (optional) default <account>.dkr.ecr.<region>.amazonaws.com/physical-ai/cdf-labeling:sam3-detection-<CDF_TAG>
 set -euo pipefail
 
 : "${DATA_BUCKET:?Set DATA_BUCKET to the data bucket name}"
@@ -65,8 +68,9 @@ DEST="s3://${DATA_BUCKET}/${RUNS_PREFIX}/${JOB_ID}"
 MODELS="${WORK_ROOT}/models"
 WORK="${WORK_ROOT}/runs/${JOB_ID}"
 VLLM_NAME="cdf-vllm-${JOB_ID}"
-STAGE_IMAGES=(cdf-detection-and-tracking-sam3-service cdf-captioning-service
-  cdf-visual-qa-service cdf-reasoning-service cdf-training-export-service)
+STAGE_IMAGES=(cdf-captioning-service cdf-visual-qa-service cdf-reasoning-service
+  cdf-training-export-service)
+REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-2}}"
 
 log() { echo "[$(date -u +%H:%M:%S)] $*"; }
 STARTED="$(date -u +%FT%TZ)"
@@ -149,6 +153,13 @@ for img in "${STAGE_IMAGES[@]}"; do
   docker pull -q "${CDF_REGISTRY}/${img}:${CDF_TAG}" >/dev/null
   docker tag "${CDF_REGISTRY}/${img}:${CDF_TAG}" "$img"
 done
+if [[ -z "${DETECTION_IMAGE:-}" ]]; then
+  ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+  DETECTION_IMAGE="${ACCOUNT}.dkr.ecr.${REGION}.amazonaws.com/physical-ai/cdf-labeling:sam3-detection-${CDF_TAG}"
+fi
+aws ecr get-login-password --region "$REGION" | docker login -u AWS --password-stdin "${DETECTION_IMAGE%%/*}" >/dev/null
+docker pull -q "$DETECTION_IMAGE" >/dev/null
+docker tag "$DETECTION_IMAGE" cdf-detection-and-tracking-sam3-service
 docker pull -q "$VLLM_IMAGE" >/dev/null
 log "Images ready in $(( $(date +%s) - T0 )) s"
 

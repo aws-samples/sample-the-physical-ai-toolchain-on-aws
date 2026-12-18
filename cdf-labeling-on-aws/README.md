@@ -22,7 +22,7 @@ Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Au
 1. Checks that `labeling/assets/STAGED` exists, then syncs the models and the cookbook to the instance.
 2. Lists `videos/chunk-*/<CAMERA>/episode_NNNNNN.mp4` under `SOURCE_PREFIX` and keeps the first `MAX_EPISODES`.
 3. Converts each video from AV1 to H.264. CDF decodes H.264, VP9 and MPEG-4 Part 2, not AV1.
-4. Pulls the CDF stage images from NGC and tags them with the local names the workflow runner uses.
+4. Pulls the CDF stage images from NGC, and the SAM 3.1 detection image from Amazon ECR, and tags them with the local names the workflow runner uses.
 5. Starts vLLM with Cosmos Reason 2 8B at `http://localhost:8000/v1`, limited to `VLLM_GPU_MEMORY` (default `0.60`) of the GPU.
 6. Runs the CDF workflow runner with `cookbooks/robot-video-v1`: SAM 3.1 detection and tracking → captioning → visual QA → reasoning → training export, on the same GPU.
 7. Uploads everything to `s3://<DataBucketName>/labeling/runs/<JOB_ID>/`, including on failure.
@@ -59,7 +59,8 @@ s3://<DataBucketName>/
 | `Dockerfile` | Job image: `nvcr.io/nvidia/cdf-workflow-runner:1.1.0` plus the Docker CLI, FFmpeg and the AWS CLI |
 | `batch-label.sh` | Batch entrypoint (above) |
 | `render_cookbook.py` | Writes the per-run cookbook: one data entry per episode, model paths and the vLLM endpoint |
-| `build-cdf-labeling-image.sh` | Builds the image and pushes it to `physical-ai/cdf-labeling:1.1.0` in Amazon ECR |
+| `sam3-detection/Dockerfile` | Detection stage image: NVIDIA's `cdf-detection-and-tracking-sam3-service:1.1.0` plus Meta's native `sam3` package, which SAM 3.1 needs and the NGC image does not include |
+| `build-cdf-labeling-image.sh` | Builds both images and pushes them to `physical-ai/cdf-labeling:1.1.0` and `physical-ai/cdf-labeling:sam3-detection-1.1.0` in Amazon ECR |
 
 ## Job settings
 
