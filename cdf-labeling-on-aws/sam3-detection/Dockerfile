@@ -12,7 +12,10 @@ FROM nvcr.io/nvidia/cdf-detection-and-tracking-sam3-service:${CDF_TAG}
 ARG SAM3_GIT_REF=5dd401d1c5c1d5c3eedff06d41b77af824517619
 
 USER root
-RUN /app/.venv/bin/python -m pip install --no-cache-dir \
+# sam3 imports pkg_resources, whose vendored jaraco modules the NGC image's pruned venv no longer
+# has, so a full setuptools that still ships pkg_resources goes in first.
+RUN /app/.venv/bin/python -m pip install --no-cache-dir "setuptools>=70,<81" \
+    && /app/.venv/bin/python -m pip install --no-cache-dir \
       "timm==1.0.17" "ftfy==6.1.1" "regex==2026.6.28" "iopath==0.1.10" \
       "tqdm==4.68.4" "huggingface_hub==1.23.0" \
     && /app/.venv/bin/python -m pip install --no-cache-dir --no-deps \
