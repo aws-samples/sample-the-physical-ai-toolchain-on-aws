@@ -2,7 +2,7 @@
 
 Auto-label robot manipulation episodes with NVIDIA [Cosmos Data Factory (CDF) Auto-Labeling](https://github.com/NVIDIA/cdf-auto-labeling) on AWS Batch. The job reads a LeRobot v2 dataset from Amazon S3 and writes per-episode object tracks, dense captions, visual QA, reasoning labels (events, summaries, QA) and a Cosmos Reason training export back to the same bucket.
 
-- **One GPU instance per job:** a `g6e.4xlarge` (one NVIDIA L40S, 48 GB). vLLM serves Cosmos Reason 2 8B in 60% of the GPU memory, and the CDF stage containers use the rest.
+- **One GPU instance per job:** a `g6e.4xlarge` (one NVIDIA L40S, 48 GB). SAM 3.1 detection runs first with the GPU to itself; then vLLM serves Cosmos Reason 2 8B in 60% of the GPU memory for the captioning, visual QA and reasoning stages.
 - **Nothing leaves the account:** the vision-language model runs on the instance, and the models are staged once into the data bucket.
 - **Source data is read-only:** results go under `labeling/` in the data bucket.
 

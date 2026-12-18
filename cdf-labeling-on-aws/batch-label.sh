@@ -8,14 +8,14 @@
 # 4. Pulls the CDF stage images from NGC, and the SAM 3.1 detection image (NGC's plus Meta's native
 #    sam3, built by build-cdf-labeling-image.sh) from Amazon ECR, and tags them with the local names
 #    the runner expects.
-# 5. Serves Cosmos Reason 2 8B with vLLM (OpenAI-compatible, localhost:8000).
-# 6. Runs the CDF workflow runner: SAM 3.1 detection and tracking, captioning, visual QA and
-#    reasoning, then the training export.
+# 5. Runs SAM 3.1 detection and tracking with the CDF workflow runner, with the GPU to itself.
+# 6. Serves Cosmos Reason 2 8B with vLLM (OpenAI-compatible, localhost:8000), then runs captioning,
+#    visual QA, reasoning and the training export against it.
 # 7. Uploads inputs, labels, export and logs to s3://<DATA_BUCKET>/<RUNS_PREFIX>/<JOB_ID>/.
 #
-# By default vLLM and the stages share GPU 0 (one NVIDIA L40S 48 GB on a g6e.4xlarge): vLLM takes
-# VLLM_GPU_MEMORY of it and SAM 3.1 uses the rest. On a multi-GPU instance set STAGE_GPU=1 and
-# VLLM_GPU_MEMORY=0.90 to give each its own GPU.
+# By default everything uses GPU 0 (one NVIDIA L40S 48 GB on a g6e.4xlarge). vLLM starts only after
+# detection finishes and takes VLLM_GPU_MEMORY of the GPU; the VLM stages, which only call vLLM,
+# use the rest. On a multi-GPU instance set STAGE_GPU=1 and VLLM_GPU_MEMORY=0.90.
 #
 # The runner starts every stage with `docker run` against the host Docker daemon (the job
 # definition mounts /var/run/docker.sock). The runner bind-mounts host paths at the same path in
@@ -163,6 +163,31 @@ docker tag "$DETECTION_IMAGE" cdf-detection-and-tracking-sam3-service
 docker pull -q "$VLLM_IMAGE" >/dev/null
 log "Images ready in $(( $(date +%s) - T0 )) s"
 
+# 5. CDF workflow, in two passes so SAM 3.1 and vLLM never hold the GPU at the same time: on one
+#    48 GB L40S, SAM 3.1 runs out of memory next to a vLLM that holds 60% of it.
+RUN_CB="$WORK/cookbook/configs/pipeline.run.yaml"
+python /opt/cdf-labeling-on-aws/render_cookbook.py "$WORK/cookbook/configs/pipeline.yaml" "$RUN_CB" \
+  "$WORK/source" "$WORK/data" "$MODELS" "$SAM3_CKPT" "http://localhost:${VLLM_PORT}/v1" "$SERVED_MODEL"
+export NVIDIA_API_KEY=EMPTY
+# The runner writes its JSONL manifest to a temp dir and bind-mounts it into each stage, so the
+# temp dir must be on the host-mounted WORK_ROOT too.
+mkdir -p "$WORK/tmp" && export TMPDIR="$WORK/tmp"
+EXPORT_ARGS=()
+VLM_STAGES=(captioning visual_qa reasoning)
+if [[ "$EXPORT_FORMAT" != "none" ]]; then
+  EXPORT_ARGS=(--training-export-format "$EXPORT_FORMAT" --training-export-dir "$WORK/export")
+  VLM_STAGES+=(training_export)
+fi
+RUNNER=(main --log-level INFO --cookbook-file "$RUN_CB" --container-user auto --container-env NVIDIA_API_KEY
+  --container-gpus "device=${STAGE_GPU}" --policy "$POLICY" "${EXPORT_ARGS[@]}")
+"${RUNNER[@]}" --container-dry-run > "$WORK/logs/dry-run.txt" 2>&1 \
+  || { cat "$WORK/logs/dry-run.txt"; exit 1; }
+
+# 5a. SAM 3.1 detection and tracking, with the whole GPU.
+log "Running SAM 3.1 detection and tracking (GPU ${STAGE_GPU})"
+"${RUNNER[@]}" --stages detection_and_tracking 2>&1 | tee "$WORK/logs/workflow-runner-detection.log"
+log "Detection and tracking done after $(( $(date +%s) - T0 )) s"
+
 vllm_failed() {
   # Keep the whole vLLM log (the root cause is usually far above the final traceback) and print
   # its error lines, then stop.
@@ -172,7 +197,7 @@ vllm_failed() {
   exit 1
 }
 
-# 5. Cosmos Reason 2 8B on GPU ${VLLM_GPU}, host network, so stage containers reach localhost:8000.
+# 5b. Cosmos Reason 2 8B on GPU ${VLLM_GPU}, host network, so stage containers reach localhost:8000.
 docker rm -f "$VLLM_NAME" >/dev/null 2>&1 || true
 docker run -d --name "$VLLM_NAME" --gpus "device=${VLLM_GPU}" --network host --ipc host \
   -v "${MODELS}/Cosmos-Reason2-8B:/models/Cosmos-Reason2-8B:ro" \
@@ -190,22 +215,9 @@ docker logs "$VLLM_NAME" 2>&1 | grep -q "Application startup complete" \
   || { vllm_failed "vLLM did not start in 15 minutes"; }
 log "vLLM serving ${SERVED_MODEL} on :${VLLM_PORT} after $(( $(date +%s) - T0 )) s"
 
-# 6. CDF workflow.
-RUN_CB="$WORK/cookbook/configs/pipeline.run.yaml"
-python /opt/cdf-labeling-on-aws/render_cookbook.py "$WORK/cookbook/configs/pipeline.yaml" "$RUN_CB" \
-  "$WORK/source" "$WORK/data" "$MODELS" "$SAM3_CKPT" "http://localhost:${VLLM_PORT}/v1" "$SERVED_MODEL"
-export NVIDIA_API_KEY=EMPTY
-# The runner writes its JSONL manifest to a temp dir and bind-mounts it into each stage, so the
-# temp dir must be on the host-mounted WORK_ROOT too.
-mkdir -p "$WORK/tmp" && export TMPDIR="$WORK/tmp"
-EXPORT_ARGS=()
-[[ "$EXPORT_FORMAT" != "none" ]] && EXPORT_ARGS=(--training-export-format "$EXPORT_FORMAT" --training-export-dir "$WORK/export")
-RUNNER=(main --log-level INFO --cookbook-file "$RUN_CB" --container-user auto --container-env NVIDIA_API_KEY
-  --container-gpus "device=${STAGE_GPU}" --policy "$POLICY" "${EXPORT_ARGS[@]}")
-"${RUNNER[@]}" --container-dry-run > "$WORK/logs/dry-run.txt" 2>&1 \
-  || { cat "$WORK/logs/dry-run.txt"; exit 1; }
-log "Running CDF Auto-Labeling (stage containers on GPU ${STAGE_GPU})"
-"${RUNNER[@]}" 2>&1 | tee "$WORK/logs/workflow-runner.log"
+# 5c. Captioning, visual QA, reasoning and the training export, all calling vLLM.
+log "Running ${VLM_STAGES[*]} (GPU ${STAGE_GPU})"
+"${RUNNER[@]}" --stages "${VLM_STAGES[@]}" 2>&1 | tee "$WORK/logs/workflow-runner.log"
 docker logs "$VLLM_NAME" > "$WORK/logs/vllm.log" 2>&1 || true
 
 STATUS=succeeded
