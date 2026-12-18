@@ -165,27 +165,31 @@ log "Images ready in $(( $(date +%s) - T0 )) s"
 
 # 5. CDF workflow, in two passes so SAM 3.1 and vLLM never hold the GPU at the same time: on one
 #    48 GB L40S, SAM 3.1 runs out of memory next to a vLLM that holds 60% of it.
-RUN_CB="$WORK/cookbook/configs/pipeline.run.yaml"
-python /opt/cdf-labeling-on-aws/render_cookbook.py "$WORK/cookbook/configs/pipeline.yaml" "$RUN_CB" \
-  "$WORK/source" "$WORK/data" "$MODELS" "$SAM3_CKPT" "http://localhost:${VLLM_PORT}/v1" "$SERVED_MODEL"
+CB_DIR="$WORK/cookbook/configs"
+render() {  # <output> <nodes>; written next to pipeline.yaml so relative prompt paths resolve
+  python /opt/cdf-labeling-on-aws/render_cookbook.py "$CB_DIR/pipeline.yaml" "$CB_DIR/$1" \
+    "$WORK/source" "$WORK/data" "$MODELS" "$SAM3_CKPT" "http://localhost:${VLLM_PORT}/v1" "$SERVED_MODEL" "$2"
+}
+render pipeline.run.yaml ""   # the full cookbook, kept with the run for reference
+render pipeline.detect.yaml detection_and_tracking
+render pipeline.vlm.yaml captioning,visual_qa,reasoning
 export NVIDIA_API_KEY=EMPTY
 # The runner writes its JSONL manifest to a temp dir and bind-mounts it into each stage, so the
 # temp dir must be on the host-mounted WORK_ROOT too.
 mkdir -p "$WORK/tmp" && export TMPDIR="$WORK/tmp"
 EXPORT_ARGS=()
-VLM_STAGES=(captioning visual_qa reasoning)
-if [[ "$EXPORT_FORMAT" != "none" ]]; then
-  EXPORT_ARGS=(--training-export-format "$EXPORT_FORMAT" --training-export-dir "$WORK/export")
-  VLM_STAGES+=(training_export)
-fi
-RUNNER=(main --log-level INFO --cookbook-file "$RUN_CB" --container-user auto --container-env NVIDIA_API_KEY
-  --container-gpus "device=${STAGE_GPU}" --policy "$POLICY" "${EXPORT_ARGS[@]}")
-"${RUNNER[@]}" --container-dry-run > "$WORK/logs/dry-run.txt" 2>&1 \
+[[ "$EXPORT_FORMAT" != "none" ]] && EXPORT_ARGS=(--training-export-format "$EXPORT_FORMAT" --training-export-dir "$WORK/export")
+RUNNER=(main --log-level INFO --container-user auto --container-env NVIDIA_API_KEY
+  --container-gpus "device=${STAGE_GPU}" --policy "$POLICY")
+# The detection pass gets no export flags, or the runner would append the training export to it.
+DETECT=("${RUNNER[@]}" --cookbook-file "$CB_DIR/pipeline.detect.yaml")
+VLM=("${RUNNER[@]}" --cookbook-file "$CB_DIR/pipeline.vlm.yaml" "${EXPORT_ARGS[@]}")
+{ "${DETECT[@]}" --container-dry-run && "${VLM[@]}" --container-dry-run; } > "$WORK/logs/dry-run.txt" 2>&1 \
   || { cat "$WORK/logs/dry-run.txt"; exit 1; }
 
 # 5a. SAM 3.1 detection and tracking, with the whole GPU.
 log "Running SAM 3.1 detection and tracking (GPU ${STAGE_GPU})"
-"${RUNNER[@]}" --stages detection_and_tracking 2>&1 | tee "$WORK/logs/workflow-runner-detection.log"
+"${DETECT[@]}" 2>&1 | tee "$WORK/logs/workflow-runner-detection.log"
 log "Detection and tracking done after $(( $(date +%s) - T0 )) s"
 
 vllm_failed() {
@@ -216,8 +220,8 @@ docker logs "$VLLM_NAME" 2>&1 | grep -q "Application startup complete" \
 log "vLLM serving ${SERVED_MODEL} on :${VLLM_PORT} after $(( $(date +%s) - T0 )) s"
 
 # 5c. Captioning, visual QA, reasoning and the training export, all calling vLLM.
-log "Running ${VLM_STAGES[*]} (GPU ${STAGE_GPU})"
-"${RUNNER[@]}" --stages "${VLM_STAGES[@]}" 2>&1 | tee "$WORK/logs/workflow-runner.log"
+log "Running captioning, visual QA, reasoning and the training export (GPU ${STAGE_GPU})"
+"${VLM[@]}" 2>&1 | tee "$WORK/logs/workflow-runner.log"
 docker logs "$VLLM_NAME" > "$WORK/logs/vllm.log" 2>&1 || true
 
 STATUS=succeeded
