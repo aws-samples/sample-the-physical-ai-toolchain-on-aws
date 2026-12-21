@@ -1,0 +1,199 @@
+# GR00T N1.7 fine-tuning on AWS Deadline Cloud. See ../../README.md#run-on-aws-deadline-cloud.
+#
+# Runs the same training as the AWS Batch job (containers/gr00t-training/train_entrypoint_n17.py) in a conda
+# environment instead of the container. Each parameter below carries the AWS Batch environment variable it replaces.
+specificationVersion: jobtemplate-2023-09
+name: GR00T N1.7 fine-tune
+description: Fine-tune NVIDIA Isaac GR00T N1.7 on a LeRobot dataset in Amazon S3 and write checkpoints to the same S3
+  layout as the AWS Batch path (s3://<CheckpointBucket>/checkpoints/groot-n17/<job ID>/). Requires accepting the NVIDIA
+  GR00T model license (AcceptNvidiaGr00tModelLicense).
+parameterDefinitions:
+- name: AcceptNvidiaGr00tModelLicense
+  type: STRING
+  default: 'false'
+  allowedValues: ['false', 'true']
+  description: 'true accepts the NVIDIA license of the GR00T N1.7 model and its Cosmos Reason2 backbone, which the job
+    downloads from Hugging Face. The task fails unless this is true.'
+  userInterface:
+    control: CHECK_BOX
+    label: Accept the NVIDIA GR00T model license
+- name: DatasetS3Uri
+  type: STRING
+  minLength: 6
+  description: DATASET_S3_URI. S3 URI of the staged LeRobot dataset, with a trailing slash.
+  userInterface:
+    label: Dataset S3 URI
+- name: CheckpointBucket
+  type: STRING
+  minLength: 3
+  description: CHECKPOINT_BUCKET. Bucket for checkpoints, normally the foundation checkpoints bucket
+    (SSM /<project>/checkpoints-bucket).
+  userInterface:
+    label: Checkpoint bucket
+- name: CheckpointPrefix
+  type: STRING
+  default: ''
+  description: CHECKPOINT_PREFIX. S3 key prefix for checkpoints. Empty uses checkpoints/groot-n17/<job ID>.
+  userInterface:
+    label: Checkpoint prefix
+- name: MaxSteps
+  type: INT
+  default: 15
+  minValue: 1
+  description: MAX_STEPS. Training steps. 15 proves the pipeline end to end.
+  userInterface:
+    label: Max steps
+- name: EmbodimentConfig
+  type: STRING
+  default: g1_dex3
+  allowedValues: [g1_dex3, ur3]
+  description: EMBODIMENT_CONFIG. Modality config from containers/gr00t-training. Must match the dataset.
+  userInterface:
+    control: DROPDOWN_LIST
+    label: Embodiment config
+- name: BatchSize
+  type: INT
+  default: 2
+  minValue: 1
+  description: BATCH_SIZE. Global batch before accumulation. On one GPU this is also the per-device batch.
+  userInterface:
+    label: Batch size
+- name: GradAccumSteps
+  type: INT
+  default: 8
+  minValue: 1
+  description: GRAD_ACCUM_STEPS. Gradient accumulation steps.
+  userInterface:
+    label: Gradient accumulation steps
+- name: TuneVisual
+  type: STRING
+  default: '0'
+  allowedValues: ['0', '1']
+  description: TUNE_VISUAL. 0 keeps the vision tower frozen, which is what fits one 48 GB GPU. 1 needs 4 GPUs.
+  userInterface:
+    control: DROPDOWN_LIST
+    label: Tune vision tower
+- name: LearningRate
+  type: STRING
+  default: '1e-4'
+  description: LEARNING_RATE. Learning rate.
+  userInterface:
+    label: Learning rate
+- name: BaseModel
+  type: STRING
+  default: nvidia/GR00T-N1.7-3B
+  description: BASE_MODEL. Hugging Face repo ID of the base checkpoint.
+  userInterface:
+    label: Base model
+- name: HfTokenSecretId
+  type: STRING
+  default: ''
+  description: HF_TOKEN_SECRET_ID. Secrets Manager secret ID or ARN that holds a Hugging Face token. The Cosmos Reason2
+    backbone is a gated repo, so set this. The queue role must be allowed to read the secret.
+  userInterface:
+    label: Hugging Face token secret
+- name: AwsRegion
+  type: STRING
+  minLength: 1
+  description: AWS_DEFAULT_REGION. Region of the dataset, checkpoint bucket and secret.
+  userInterface:
+    label: AWS Region
+- name: GrootCommit
+  type: STRING
+  default: 1a1837f20538b7d7e21f977a11a5aee14f99803c
+  minLength: 40
+  maxLength: 40
+  description: Isaac-GR00T commit to install. The default matches GROOT_COMMIT in containers/gr00t-training/Dockerfile.n17.
+  userInterface:
+    label: Isaac-GR00T commit
+- name: MinGpuMemoryMib
+  type: INT
+  default: 40000
+  minValue: 0
+  description: The task refuses to start on a GPU with less memory. GR00T N1.7 needs a 48 GB-class GPU such as an L40S.
+  userInterface:
+    label: Minimum GPU memory (MiB)
+- name: StepTimeoutSeconds
+  type: INT
+  default: 43200
+  minValue: 600
+  description: Time limit for setup, training and upload.
+  userInterface:
+    label: Time limit (s)
+- name: TrainingCodeDir
+  type: PATH
+  objectType: DIRECTORY
+  dataFlow: IN
+  description: >-
+    The training code the AWS Batch image is built from (containers/gr00t-training: train_entrypoint_n17.py and the
+    modality configs). No default and not hidden, because the Deadline Cloud CLI rejects PATH defaults outside the
+    bundle and hidden parameters without one; the submit script passes the absolute path.
+  userInterface:
+    control: CHOOSE_DIRECTORY
+    label: Training code (containers/gr00t-training)
+- name: ScriptsDir
+  type: PATH
+  objectType: DIRECTORY
+  dataFlow: IN
+  default: scripts
+  userInterface:
+    control: HIDDEN
+- name: CondaPackages
+  type: STRING
+  default: uv git git-lfs awscli ffmpeg>=4,<8 cuda-nvcc=12.8
+  description: Packages for the conda queue environment. uv builds the Isaac-GR00T environment, cuda-nvcc gives DeepSpeed
+    the CUDA_HOME its import checks (torch is cu128), and ffmpeg provides the
+    libraries torchcodec decodes the dataset videos with.
+  userInterface:
+    control: HIDDEN
+- name: CondaChannels
+  type: STRING
+  default: conda-forge
+  userInterface:
+    control: HIDDEN
+jobEnvironments:
+- name: TrainingSettings
+  description: Passes the parameters to the step script as the AWS Batch path's environment variables. Values are not
+    parsed by a shell.
+  variables:
+    PAI_ACCEPT_NVIDIA_GR00T_LICENSE: '{{Param.AcceptNvidiaGr00tModelLicense}}'
+    DATASET_S3_URI: '{{Param.DatasetS3Uri}}'
+    CHECKPOINT_BUCKET: '{{Param.CheckpointBucket}}'
+    CHECKPOINT_PREFIX: '{{Param.CheckpointPrefix}}'
+    MAX_STEPS: '{{Param.MaxSteps}}'
+    EMBODIMENT_CONFIG: '{{Param.EmbodimentConfig}}'
+    BATCH_SIZE: '{{Param.BatchSize}}'
+    GRAD_ACCUM_STEPS: '{{Param.GradAccumSteps}}'
+    TUNE_VISUAL: '{{Param.TuneVisual}}'
+    LEARNING_RATE: '{{Param.LearningRate}}'
+    BASE_MODEL: '{{Param.BaseModel}}'
+    HF_TOKEN_SECRET_ID: '{{Param.HfTokenSecretId}}'
+    AWS_DEFAULT_REGION: '{{Param.AwsRegion}}'
+    GROOT_COMMIT: '{{Param.GrootCommit}}'
+    MIN_GPU_MEMORY_MIB: '{{Param.MinGpuMemoryMib}}'
+    STEP_TIMEOUT_SECONDS: '{{Param.StepTimeoutSeconds}}'
+    TRAINING_CODE_DIR: '{{Param.TrainingCodeDir}}'
+    SESSION_DIR: '{{Session.WorkingDirectory}}'
+steps:
+- name: FineTune
+  hostRequirements:
+    attributes:
+    - name: attr.worker.os.family
+      anyOf:
+      - linux
+    - name: attr.worker.cpu.arch
+      anyOf:
+      - x86_64
+    amounts:
+    - name: amount.worker.gpu
+      min: 1
+    - name: amount.worker.vcpu
+      min: 8
+    - name: amount.worker.memory
+      min: 61440
+  script:
+    actions:
+      onRun:
+        command: bash
+        args:
+        - '{{Param.ScriptsDir}}/finetune_n17.sh'
