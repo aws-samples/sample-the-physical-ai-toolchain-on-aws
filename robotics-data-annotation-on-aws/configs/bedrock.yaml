@@ -1,0 +1,12 @@
+# Example: real captions from GPT-6 on Bedrock, mock everything else.
+# Requires: model access for an openai.gpt-6* model in Bedrock + ffmpeg on PATH. Live calls cost money.
+# Pick model/frames at runtime (no code edit):
+#   BEDROCK_MODEL_ID=us.openai.gpt-6-sol BEDROCK_NUM_FRAMES=2 pai annotate run --providers configs/bedrock.yaml ...
+segmentation: mock
+captioning: bedrock:gpt-6
+captioning_opts:
+  model_id: us.openai.gpt-6-astra   # or us.openai.gpt-6-sol (cheaper)
+  num_frames: 2
+  max_tokens: 2000                  # reasoning model needs headroom or it emits no text
+reward_outcome: mock-outcome
+reward_process: mock-process

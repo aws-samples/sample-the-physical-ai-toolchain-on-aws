@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Batch inference — Annotation Studio</title>
+<link rel="stylesheet" href="/app.css" />
+<style> #status { color: var(--muted); margin-top: .5rem; } </style>
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">🎬 Annotation Studio</span>
+    <a href="/">Single inference</a>
+    <a href="/batch" class="active">Batch inference</a>
+  </nav>
+  <div class="wrap">
+    <h1>Batch inference</h1>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="panel">
+      <h2>Upload a batch</h2>
+      <label>Dataset name</label>
+      <input id="dataset" value="uploads" style="max-width:360px" />
+      <label>Annotation model</label>
+      <select id="model" style="max-width:360px"></select>
+      <label>Videos (each file becomes one episode)</label>
+      <div id="drop">Drop multiple videos here, or click to choose</div>
+      <input id="file" type="file" accept="video/*" multiple style="display:none" />
+      <div id="chosen" class="muted" style="margin-top:.5rem"></div>
+      <div style="margin-top:1rem"><button id="go" onclick="uploadAll()">Upload &amp; run all</button></div>
+      <div id="status"></div>
+    </div>
+
+    <div id="datasets"></div>
+  </div>
+<script>
+function card(n, l) { return `<div class="card"><div class="n">${n}</div><div class="l">${l}</div></div>`; }
+async function loadSummary() {
+  const s = await (await fetch('/api/summary')).json(); const b = s.by_status;
+  document.getElementById('cards').innerHTML =
+    card(s.datasets,'Datasets') + card(s.episodes,'Episodes') +
+    card(b.approved,'Approved') + card(b.review,'Awaiting review') + card(b.running,'Running');
+}
+async function loadDatasets() {
+  const data = await (await fetch('/api/datasets')).json();
+  const root = document.getElementById('datasets'); root.innerHTML = '';
+  for (const ds of data) {
+    const pending = ds.episodes.some(e => e.status === 'uploaded');
+    const rows = ds.episodes.map(e => `<tr>
+        <td>${e.id}</td>
+        <td><span class="badge ${e.status}">${e.status}</span></td>
+        <td>${e.status === 'uploaded' ? `<button onclick="run('${e.dir}')">Run</button>` : ''}
+            ${['review','approved','rejected'].includes(e.status)
+              ? `<a class="btn ghost" href="/review?dir=${encodeURIComponent(e.dir)}&from=batch">Review</a>` : ''}</td>
+      </tr>`).join('');
+    const div = document.createElement('div'); div.className = 'panel';
+    div.innerHTML = `<div class="toolbar"><h2 style="margin:0">${ds.dataset}</h2>
+        ${pending ? `<button onclick="runAll('${ds.dataset}')">Run all pending</button>` : ''}</div>
+      <table><tr><th>episode</th><th>status</th><th></th></tr>${rows}</table>`;
+    root.appendChild(div);
+  }
+}
+function refresh() { loadSummary(); loadDatasets(); }
+async function run(dir) { await post('/api/run', {dir}); setTimeout(refresh, 400); }
+async function runAll(dataset) { await post('/api/run-dataset', {dataset}); setTimeout(refresh, 400); }
+function post(p, b) { return fetch(p, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)}); }
+
+// multi-upload
+const drop = document.getElementById('drop'), fileInput = document.getElementById('file');
+let picked = [];
+drop.onclick = () => fileInput.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); };
+fileInput.onchange = () => add(fileInput.files);
+function add(files) { for (const f of files) picked.push(f); document.getElementById('chosen').textContent = picked.length + ' file(s) selected'; }
+function status(s) { document.getElementById('status').textContent = s; }
+
+async function uploadAll() {
+  const dataset = document.getElementById('dataset').value.trim();
+  if (!dataset || !picked.length) return status('need a dataset name and at least one video');
+  document.getElementById('go').disabled = true;
+  for (let i = 0; i < picked.length; i++) {
+    const f = picked[i]; const id = f.name.replace(/\.[^.]+$/, '') || ('ep_' + i);
+    status(`uploading ${i+1}/${picked.length}: ${f.name}`);
+    const r = await post('/api/episode', { dataset, id, views: [{role:'main', filename:f.name, is_primary:true}] });
+    const { dir } = await r.json();
+    await fetch(`/api/upload?dir=${encodeURIComponent(dir)}&filename=${encodeURIComponent(f.name)}`, {method:'PUT', body:f});
+    await post('/api/run', { dir });
+  }
+  status(`uploaded ${picked.length} — running. Episodes appear below as they finish.`);
+  picked = []; document.getElementById('chosen').textContent = '';
+  document.getElementById('go').disabled = false;
+  refresh();
+}
+refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

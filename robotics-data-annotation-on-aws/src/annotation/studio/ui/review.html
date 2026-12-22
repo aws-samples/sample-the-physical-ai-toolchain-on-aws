@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Review — Annotation Studio</title>
+<link rel="stylesheet" href="/app.css" />
+<style>
+  .seg-card { border: 1px solid var(--border); border-radius: 8px; padding: .7rem .8rem;
+    margin-bottom: .7rem; background: #fff; }
+  .seg-card.active { border-color: var(--primary); box-shadow: 0 0 0 2px #e8effe; }
+  .seg-head { display: flex; gap: .55rem; align-items: center; }
+  .seg-head .seek { padding: .5rem .7rem; font-size: .9rem; }
+  .seg-head .cap { flex: 1; font-size: 1rem; padding: .55rem .65rem; }
+  .seg-fields { display: flex; gap: 1rem; margin-top: .6rem; flex-wrap: wrap; }
+  .seg-fields label { display: flex; flex-direction: column; gap: .25rem; margin: 0;
+    font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .seg-fields input { width: 6rem; padding: .45rem .55rem; font-size: .95rem; }
+  .seg-fields input.status { width: 9rem; }
+  .rawtabs { display: flex; gap: .5rem; align-items: center; margin-bottom: .5rem; }
+  pre.raw { background: #f2f4f8; color: #1c2330; border: 1px solid var(--border); padding: 1rem;
+    border-radius: 8px; overflow: auto; max-height: 440px; font-size: .8rem; margin: 0; }
+</style>
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">🎬 Annotation Studio</span>
+    <a href="/" id="navSingle">Single inference</a>
+    <a href="/batch" id="navBatch">Batch inference</a>
+  </nav>
+  <div class="wrap">
+    <div class="toolbar">
+      <button class="success" onclick="submit(true)">Approve</button>
+      <button class="danger" onclick="submit(false)">Reject</button>
+      <button class="ghost" onclick="addRow()">+ segment</button>
+      <span class="status" id="status"></span>
+    </div>
+    <h1 id="title">Review</h1>
+
+    <div class="layout">
+      <div>
+        <div class="videowrap">
+          <video id="player" controls preload="metadata"></video>
+          <div class="caption-overlay" id="overlay"></div>
+        </div>
+        <div class="timeline" id="timeline"></div>
+        <div class="views" id="views"></div>
+        <div class="novideo" id="novideo" style="display:none">No video for this view.</div>
+      </div>
+      <div>
+        <h2 style="margin:.2rem 0 .6rem">Labels</h2>
+        <div id="rows"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="rawtabs">
+        <h2 style="margin:0">Raw labels</h2>
+        <button class="ghost" onclick="showRaw('annotation')">Annotation JSON</button>
+        <button class="ghost" onclick="showRaw('lerobot')">LeRobot v2</button>
+        <span class="muted" id="rawnote"></span>
+      </div>
+      <pre class="raw" id="raw"></pre>
+    </div>
+  </div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const DIR = params.get('dir');
+// highlight the tab we came from (Single inference run lands here too — don't mislabel it Batch)
+document.getElementById(params.get('from') === 'single' ? 'navSingle' : 'navBatch').classList.add('active');
+const FPS = 4.0;
+const PALETTE = ['#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#dc2626','#6b7280','#ca8a04'];
+const player = document.getElementById('player'), novideo = document.getElementById('novideo');
+const overlay = document.getElementById('overlay');
+let data = null;
+
+async function load() {
+  data = await (await fetch('/api/data?dir=' + encodeURIComponent(DIR))).json();
+  document.getElementById('title').textContent = 'Review: ' + data.episode_id + '  (' + data.stage + ')';
+  renderViews(); renderRows(); renderTimeline(); showRaw('annotation');
+}
+
+/* ---- video + views ---- */
+function renderViews() {
+  const box = document.getElementById('views'); box.innerHTML = '';
+  const views = data.views || [];
+  if (!views.length) { novideo.style.display = 'block'; player.style.display = 'none'; return; }
+  const primary = views.find(v => v.is_primary) || views[0];
+  views.forEach(v => { const b = document.createElement('button');
+    b.textContent = v.role + (v.is_primary ? ' (primary)' : '');
+    b.onclick = () => selectView(v.role, b);
+    if (v.role === primary.role) b.classList.add('active'); box.appendChild(b); });
+  selectView(primary.role, box.firstChild);
+}
+function selectView(role, btn) {
+  document.querySelectorAll('#views button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  novideo.style.display = 'none'; player.style.display = '';
+  player.src = `/api/video?dir=${encodeURIComponent(DIR)}&role=${encodeURIComponent(role)}`; player.load();
+}
+player.addEventListener('error', () => { player.style.display='none'; novideo.style.display='block'; });
+player.addEventListener('loadedmetadata', renderTimeline);
+player.addEventListener('timeupdate', syncActive);
+
+/* ---- labeled timeline + live caption overlay ---- */
+function totalDur() {
+  const segMax = data.segments.reduce((m, s) => Math.max(m, Number(s.end_s) || 0), 0);
+  return (player.duration && isFinite(player.duration)) ? player.duration : (segMax || 1);
+}
+function activeIndex(t) {
+  for (let i = 0; i < data.segments.length; i++) {
+    const s = data.segments[i];
+    if (t >= Number(s.start_s) && t < Number(s.end_s)) return i;
+  }
+  return -1;
+}
+function renderTimeline() {
+  const dur = totalDur(); const tl = document.getElementById('timeline'); tl.innerHTML = '';
+  data.segments.forEach((s, i) => {
+    const w = Math.max(0, (Number(s.end_s) - Number(s.start_s)) / dur * 100);
+    const el = document.createElement('div');
+    el.className = 'seg'; el.style.width = w + '%'; el.style.background = PALETTE[i % PALETTE.length];
+    el.title = `${s.start_s}–${s.end_s}s: ${s.caption}`;
+    el.textContent = s.caption;
+    el.onclick = () => { player.currentTime = Number(s.start_s) || 0; player.play(); };
+    tl.appendChild(el);
+  });
+}
+function syncActive() {
+  const i = activeIndex(player.currentTime);
+  document.querySelectorAll('#timeline .seg').forEach((el, j) => el.classList.toggle('active', j === i));
+  document.querySelectorAll('#rows .seg-card').forEach((c, j) => c.classList.toggle('active', j === i));
+  if (i >= 0) {
+    const s = data.segments[i];
+    const rw = (s.reward && (s.reward.outcome != null || s.reward.process != null))
+      ? `<span class="rw">outcome ${s.reward.outcome ?? '–'} · process ${s.reward.process ?? '–'}</span>` : '';
+    overlay.innerHTML = rw + (s.caption || '');
+  } else { overlay.textContent = ''; }
+}
+
+/* ---- segment cards (roomy editing) ---- */
+function field(label, value, cls) {
+  const v = value ?? '';
+  return `<label>${label}<input class="${cls||''}" value="${String(v).replace(/"/g,'&quot;')}"></label>`;
+}
+function renderRows() {
+  const root = document.getElementById('rows'); root.innerHTML = '';
+  data.segments.forEach((s, i) => {
+    const card = document.createElement('div'); card.className = 'seg-card';
+    const cap = String(s.caption ?? '').replace(/"/g, '&quot;');
+    card.innerHTML = `
+      <div class="seg-head">
+        <button class="seek" title="play from ${s.start_s}s">▶</button>
+        <input class="cap" placeholder="caption" value="${cap}">
+      </div>
+      <div class="seg-fields">
+        ${field('start', s.start_s)}${field('end', s.end_s)}
+        ${field('status', s.status, 'status')}
+        ${field('outcome', s.reward?.outcome)}${field('process', s.reward?.process)}
+      </div>`;
+    card.querySelector('.seek').onclick = () => { if (player.src) { player.currentTime = Number(s.start_s)||0; player.play(); } };
+    card.querySelectorAll('input').forEach(inp => inp.oninput = () => { data.segments = collect(); renderTimeline(); });
+    root.appendChild(card);
+  });
+}
+function addRow() { data.segments.push({start_s:0,end_s:0,caption:'',status:'complete',reward:{}}); renderRows(); renderTimeline(); }
+function collect() {
+  const segs = [];
+  const num = v => v === '' ? null : Number(v);
+  document.querySelectorAll('#rows .seg-card').forEach(card => {
+    const cap = card.querySelector('.cap').value;
+    const f = card.querySelectorAll('.seg-fields input');  // start,end,status,outcome,process
+    const reward = {};
+    if (f[3].value !== '') reward.outcome = num(f[3].value);
+    if (f[4].value !== '') reward.process = num(f[4].value);
+    segs.push({ start_s: num(f[0].value), end_s: num(f[1].value), caption: cap,
+                status: f[2].value || 'complete', reward });
+  });
+  return segs;
+}
+
+/* ---- raw labelled-data formats ---- */
+async function showRaw(kind) {
+  const pre = document.getElementById('raw'), note = document.getElementById('rawnote');
+  if (kind === 'annotation') {
+    note.textContent = 'annotation.json — what the pipeline stores';
+    pre.textContent = await (await fetch('/api/raw?dir=' + encodeURIComponent(DIR))).text();
+  } else {
+    note.textContent = 'LeRobot v2 — what gets exported for training';
+    pre.textContent = lerobotPreview();
+  }
+}
+function lerobotPreview() {
+  const segs = collect();
+  const dur = segs.reduce((m, s) => Math.max(m, Number(s.end_s) || 0), 0);
+  const n = Math.max(1, Math.round(dur * FPS));
+  const tasks = []; segs.forEach(s => { if (!tasks.includes(s.caption)) tasks.push(s.caption); });
+  const segAt = t => segs.find(s => t >= Number(s.start_s) && t < Number(s.end_s)) || segs[segs.length-1];
+  const rows = [];
+  for (let i = 0; i < Math.min(n, 6); i++) {
+    const t = i / FPS, s = segAt(t);
+    rows.push({ timestamp: +t.toFixed(3), frame_index: i, episode_index: 0, index: i,
+      task_index: s ? Math.max(0, tasks.indexOf(s.caption)) : 0,
+      'next.reward': s?.reward?.outcome ?? null, 'reward.process': s?.reward?.process ?? null });
+  }
+  return [
+    '# dataset layout',
+    `data/chunk-000/episode_000000.parquet   (one row per frame @ ${FPS} fps — ${n} rows)`,
+    'videos/chunk-000/observation.images.<role>/episode_000000.mp4',
+    'meta/info.json  meta/tasks.jsonl  meta/episodes.jsonl  meta/annotation_provenance.json',
+    '', '# meta/tasks.jsonl',
+    tasks.map((c, i) => JSON.stringify({ task_index: i, task: c })).join('\n'),
+    '', '# meta/episodes.jsonl',
+    JSON.stringify({ episode_index: 0, tasks, length: n }),
+    '', `# data parquet — first ${Math.min(n,6)} rows (shown as JSON)`,
+    rows.map(r => JSON.stringify(r)).join('\n'),
+  ].join('\n');
+}
+
+async function submit(approved) {
+  const reject_reason = approved ? null : (prompt('Reason for rejection?') || 'rejected');
+  await fetch('/api/submit?dir=' + encodeURIComponent(DIR), { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({ approved, reject_reason, segments: collect() }) });
+  document.getElementById('status').textContent = (approved?'Approved':'Rejected') + ' — saved.';
+}
+load();
+</script>
+</body>
+</html>
