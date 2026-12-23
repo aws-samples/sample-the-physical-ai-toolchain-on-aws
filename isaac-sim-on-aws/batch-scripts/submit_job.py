@@ -21,6 +21,7 @@ import sys
 import time
 
 import boto3
+from botocore.exceptions import ClientError
 
 DEFAULT_QUEUE = os.environ.get("ISAAC_SIM_JOB_QUEUE", "physical-ai-dev-isaac-sim-queue")
 DEFAULT_JOB_DEF = os.environ.get("ISAAC_SIM_JOB_DEF", "physical-ai-dev-isaac-sim-job-def")
@@ -52,7 +53,13 @@ def watch(batch, job_id: str, timeout: int, interval: int = 15) -> str:
     timeout <= 0 watches indefinitely (F051)."""
     last, waited = None, 0
     while True:
-        status = batch.describe_jobs(jobs=[job_id])["jobs"][0]["status"]
+        try:
+            status = batch.describe_jobs(jobs=[job_id])["jobs"][0]["status"]
+        except ClientError as e:
+            code = e.response["Error"]["Code"]
+            print(f"  lost contact with AWS while watching ({code}). The job continues.\n"
+                  f"  Check it with: aws batch describe-jobs --jobs {job_id}", file=sys.stderr)
+            sys.exit(2)
         if status != last:
             print(f"  status: {status}")
             last = status
