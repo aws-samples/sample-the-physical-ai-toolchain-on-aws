@@ -112,6 +112,12 @@ The image builds in CodeBuild. The project is `NO_SOURCE`; it is started with a 
 copy of the repo as its source, uploaded to this stack's own bucket under
 `codebuild-source/`.
 
+> **Timing and tags.** The first build takes about 25 to 30 minutes because the NVIDIA base
+> image is large. The ECR repository is `IMMUTABLE`, so a tag can be pushed only once. Before
+> you start another build with the same tag, check whether the first build already pushed it:
+> `aws ecr describe-images --repository-name physical-ai/isaac-sim-batch --image-ids imageTag=v1`.
+> If the tag exists, skip to the re-apply below. Use a new tag for every rebuild.
+
 ```bash
 cd isaac-sim-on-aws/infra
 BUCKET="$(terraform output -raw bucket_name)"
@@ -167,7 +173,7 @@ python submit_array_job.py 2 --config-prefix configs/sweep-demo
 ## Step 6 — Monitor and retrieve results
 
 - Dashboard: `terraform output -raw dashboard_url`
-- Logs: CloudWatch group `/isaac-sim/batch`
+- Logs: CloudWatch group from `terraform output -raw log_group` (for example `/aws/batch/physical-ai-dev-isaac-sim`)
 - Results: `aws s3 sync "s3://$(terraform output -raw bucket_name)/results/<job-id>" ./out`
 - Failures page the SNS topic (`alerts_topic_arn`) via both the in-container metric alarm
   and an EventBridge rule on Batch `FAILED`.
