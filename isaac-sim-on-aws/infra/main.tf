@@ -9,6 +9,7 @@ locals {
 # =============================================================================
 
 resource "aws_security_group" "workstation" {
+  count       = var.enable_workstation ? 1 : 0
   name        = "${local.prefix}-isaac-sim-sg"
   description = "Security group for Isaac Sim workstation (DCV + SSH)"
 
@@ -50,7 +51,8 @@ resource "aws_security_group" "workstation" {
 # =============================================================================
 
 resource "aws_iam_role" "workstation" {
-  name = "${local.prefix}-isaac-sim-role"
+  count = var.enable_workstation ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -63,18 +65,21 @@ resource "aws_iam_role" "workstation" {
 }
 
 resource "aws_iam_role_policy_attachment" "workstation_ssm" {
-  role       = aws_iam_role.workstation.name
+  count      = var.enable_workstation ? 1 : 0
+  role       = aws_iam_role.workstation[0].name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 resource "aws_iam_role_policy_attachment" "workstation_ecr" {
-  role       = aws_iam_role.workstation.name
+  count      = var.enable_workstation ? 1 : 0
+  role       = aws_iam_role.workstation[0].name
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
 }
 
 resource "aws_iam_role_policy" "workstation_s3" {
-  name = "${local.prefix}-isaac-sim-s3"
-  role = aws_iam_role.workstation.id
+  count = var.enable_workstation ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-s3"
+  role  = aws_iam_role.workstation[0].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -90,8 +95,9 @@ resource "aws_iam_role_policy" "workstation_s3" {
 }
 
 resource "aws_iam_instance_profile" "workstation" {
-  name = "${local.prefix}-isaac-sim-profile"
-  role = aws_iam_role.workstation.name
+  count = var.enable_workstation ? 1 : 0
+  name  = "${local.prefix}-isaac-sim-profile"
+  role  = aws_iam_role.workstation[0].name
 }
 
 # =============================================================================
@@ -99,11 +105,12 @@ resource "aws_iam_instance_profile" "workstation" {
 # =============================================================================
 
 resource "aws_instance" "workstation" {
+  count                  = var.enable_workstation ? 1 : 0
   ami                    = var.ami_id
   instance_type          = var.instance_type
   key_name               = var.key_name != "" ? var.key_name : null
-  vpc_security_group_ids = [aws_security_group.workstation.id]
-  iam_instance_profile   = aws_iam_instance_profile.workstation.name
+  vpc_security_group_ids = [aws_security_group.workstation[0].id]
+  iam_instance_profile   = aws_iam_instance_profile.workstation[0].name
   subnet_id              = var.subnet_id != "" ? var.subnet_id : null
 
   root_block_device {
@@ -116,10 +123,54 @@ resource "aws_instance" "workstation" {
     http_tokens = "required" # IMDSv2
   }
 
+  # ami_id is only required when the workstation is enabled; a Batch-only deploy
+  # (enable_workstation = false) needs no AMI. This precondition is evaluated
+  # only for the count=1 workstation instance.
+  lifecycle {
+    precondition {
+      condition     = var.ami_id != ""
+      error_message = "ami_id is required when enable_workstation = true (set it to the Isaac Sim Marketplace AMI for your region)."
+    }
+  }
+
   tags = {
     Name        = "${local.prefix}-isaac-sim"
     Project     = var.project_name
     Environment = var.environment
     Component   = "isaac-sim-workstation"
   }
+}
+
+# =============================================================================
+# MOVED BLOCKS - migrate existing un-counted workstation state to the [0]
+# addresses without destroy/recreate (enable_workstation default true).
+# =============================================================================
+
+moved {
+  from = aws_security_group.workstation
+  to   = aws_security_group.workstation[0]
+}
+moved {
+  from = aws_iam_role.workstation
+  to   = aws_iam_role.workstation[0]
+}
+moved {
+  from = aws_iam_role_policy_attachment.workstation_ssm
+  to   = aws_iam_role_policy_attachment.workstation_ssm[0]
+}
+moved {
+  from = aws_iam_role_policy_attachment.workstation_ecr
+  to   = aws_iam_role_policy_attachment.workstation_ecr[0]
+}
+moved {
+  from = aws_iam_role_policy.workstation_s3
+  to   = aws_iam_role_policy.workstation_s3[0]
+}
+moved {
+  from = aws_iam_instance_profile.workstation
+  to   = aws_iam_instance_profile.workstation[0]
+}
+moved {
+  from = aws_instance.workstation
+  to   = aws_instance.workstation[0]
 }
