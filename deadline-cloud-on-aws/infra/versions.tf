@@ -20,7 +20,7 @@ provider "aws" {
     tags = {
       Project     = var.project_name
       Environment = var.environment
-      Component   = "physical-ai-on-aws-deadline-cloud"
+      Component   = "deadline-cloud-on-aws"
     }
   }
 }

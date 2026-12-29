@@ -69,7 +69,7 @@ The [bundle README](job_bundles/quest3_to_policy/README.md#how-it-works) describ
 ## Deploy
 
 ```bash
-cd physical-ai-on-aws-deadline-cloud/infra
+cd deadline-cloud-on-aws/infra
 terraform init
 terraform apply -var aws_region=$AWS_REGION
 # with a Hugging Face token: -var create_hf_token_secret=true, or -var hf_token_secret_arn=<existing secret ARN>
@@ -97,7 +97,7 @@ Point the CLI at the farm, and create a new output folder **with one file in it*
 upload an empty folder, and later steps would then not receive earlier steps' outputs.
 
 ```bash
-cd physical-ai-on-aws-deadline-cloud
+cd deadline-cloud-on-aws
 deadline config set defaults.farm_id     "$(terraform -chdir=infra output -raw farm_id)"
 deadline config set defaults.queue_id    "$(terraform -chdir=infra output -raw queue_id)"
 deadline config set defaults.farm_region "$AWS_REGION"
@@ -189,5 +189,5 @@ and is subject to the same license.
 
 ```bash
 uv run --no-project --python 3.12 --with pytest --with pyyaml --with openjd-model --with numpy --with scipy \
-  pytest physical-ai-on-aws-deadline-cloud/tests -q
+  pytest deadline-cloud-on-aws/tests -q
 ```

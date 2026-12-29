@@ -36,7 +36,7 @@ module "deadline" {
 
 The caller configures the `aws` and `awscc` providers. The module works with AWS provider 5.x and 6.x.
 
-[`physical-ai-on-aws-deadline-cloud/infra`](../../../../physical-ai-on-aws-deadline-cloud/infra/) is a complete example.
+[`deadline-cloud-on-aws/infra`](../../../../deadline-cloud-on-aws/infra/) is a complete example.
 
 ## Hugging Face token
 

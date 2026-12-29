@@ -119,7 +119,7 @@ outputs.
 mkdir -p ~/quest3-to-policy/run1 && touch ~/quest3-to-policy/run1/.keep
 ```
 
-After you read and accept both licenses, submit the quick run from the `physical-ai-on-aws-deadline-cloud/` folder of this repository:
+After you read and accept both licenses, submit the quick run from the `deadline-cloud-on-aws/` folder of this repository:
 
 ```console
 deadline bundle submit job_bundles/quest3_to_policy \
