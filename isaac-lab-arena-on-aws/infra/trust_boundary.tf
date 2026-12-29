@@ -304,10 +304,19 @@ data "aws_iam_policy_document" "job_runtime_common" {
       "ecr:GetDownloadUrlForLayer",
       "ecr:BatchGetImage",
     ]
-    resources = [
-      "arn:aws:ecr:${local.region}:${local.account_id}:repository/${var.project_name}/*",
-      "arn:aws:ecr:${local.region}:${var.dlc_account_id}:repository/pytorch-training",
-    ]
+    # The job images live in the component's own repositories (var.ecr_repos, "vla/..." by
+    # default) and in any var.existing_ecr_repos. Neither is under the project prefix, so the
+    # prefix pattern alone does not cover the images these jobs run: CreateTrainingJob was
+    # rejected with "Access denied for repository: vla/gr00t" (observed 2026-12-26). Grant the
+    # same repositories the build role in main.tf pushes to; pull-only here.
+    resources = concat(
+      [
+        "arn:aws:ecr:${local.region}:${local.account_id}:repository/${var.project_name}/*",
+        "arn:aws:ecr:${local.region}:${var.dlc_account_id}:repository/pytorch-training",
+      ],
+      [for repo in aws_ecr_repository.repos : repo.arn],
+      [for repo in data.aws_ecr_repository.existing : repo.arn],
+    )
   }
 
   # SageMaker writes job logs under /aws/sagemaker/. CreateLogGroup is included because a

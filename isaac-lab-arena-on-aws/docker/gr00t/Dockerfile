@@ -87,8 +87,16 @@ LABEL dev.physical-ai.av1-decoding="verified"
 # the mechanism CMake provides for exactly this case. Pinning an older CMake instead would mean
 # maintaining a second toolchain in the image for one transitive dependency.
 ENV CMAKE_POLICY_VERSION_MINIMUM=3.5
-RUN cd ${WORK}/gr00t && \
-    bash gr00t/eval/sim/LIBERO/setup_libero.sh
+# Upstream's setup_libero.sh installs LIBERO's requirements with mujoco unpinned and pins
+# mujoco==3.3.1 only in its last step. Since mujoco 4.x was released, the first install resolves
+# to 4.x, and the later downgrade leaves a 4.x plugin library behind, so `import mujoco` fails with
+# "libmujoco.so.4.2.0: cannot open shared object file" (observed 2026-12-26). Constrain every
+# resolve in this step to the script's own final pin, so 4.x is never installed. The variable is
+# scoped to this RUN and does not change the runtime environment.
+RUN printf 'mujoco==3.3.1\n' > /tmp/libero-constraints.txt && \
+    cd ${WORK}/gr00t && \
+    UV_CONSTRAINT=/tmp/libero-constraints.txt bash gr00t/eval/sim/LIBERO/setup_libero.sh && \
+    rm -f /tmp/libero-constraints.txt
 
 # Verify the client interpreter exists and runs, before anything claims the capability.
 RUN test -x ${WORK}/gr00t/gr00t/eval/sim/LIBERO/libero_uv/.venv/bin/python && \
