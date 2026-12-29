@@ -99,6 +99,16 @@ Downstream components (Isaac Lab, GR00T, etc.) read these parameters at deploy t
 
 ---
 
+## Shared Terraform modules
+
+| Module | Purpose |
+|--------|---------|
+| [`infra/modules/deadline-cloud`](infra/modules/deadline-cloud/) | AWS Deadline Cloud farm, queue, GPU fleet, queue environments, job attachments bucket and scoped IAM roles, for components that run jobs on Deadline Cloud. |
+
+Modules aren't deployed with the foundation stack. A component's own `infra/` calls them.
+
+---
+
 ## Teardown
 
 ```bash
