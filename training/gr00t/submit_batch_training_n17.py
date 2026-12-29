@@ -36,6 +36,9 @@ Usage:
 
     # Re-attach to a job already in flight:
     python submit_batch_training_n17.py --watch-only <jobId>
+
+    # Submit to AWS Deadline Cloud instead (submit_deadline_training_n17.py):
+    python submit_batch_training_n17.py --backend deadline --accept-nvidia-gr00t-license --max-steps 15
 """
 
 import argparse
@@ -408,8 +411,19 @@ def submit_training_job(
 
 
 def main():
+    # Parsed first, without abbreviations, so short forms of the flags below keep working.
+    backend_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    backend_parser.add_argument("--backend", choices=["batch", "deadline"], default="batch")
+    selected, argv = backend_parser.parse_known_args()
+    if selected.backend == "deadline":
+        import submit_deadline_training_n17
+
+        return submit_deadline_training_n17.main(argv)
+
     parser = argparse.ArgumentParser(
-        description="Submit and watch a GR00T N1.7 fine-tuning job on AWS Batch"
+        description="Submit and watch a GR00T N1.7 fine-tuning job on AWS Batch",
+        epilog="Pass --backend deadline to submit to AWS Deadline Cloud instead; "
+        "see submit_deadline_training_n17.py --help",
     )
     parser.add_argument(
         "--dataset-s3-uri",
@@ -474,7 +488,7 @@ def main():
         metavar="JOB_ID",
         help="Skip submission and attach to an in-flight job",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Guard against the known-bad job definitions without naming them: they all
     # reference an ECR repository that does not exist, so every job fails at image

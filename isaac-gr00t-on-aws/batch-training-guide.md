@@ -1063,3 +1063,11 @@ removed by this destroy. Delete them explicitly if you want them gone — and le
 - Deploy the trained model for inference (see `containers/gr00t-inference/`)
 - Compare with the [SageMaker N1.7 path](n17-sagemaker-training-guide.md) for
   managed training on the same 4× L40S hardware
+
+---
+
+## Run on AWS Deadline Cloud instead
+
+`submit_batch_training_n17.py --backend deadline` runs the same training on an AWS Deadline Cloud fleet that
+`compute_backend = "deadline"` deploys in place of the Batch resources. This path needs a Hugging Face token with
+access to the gated `nvidia/Cosmos-Reason2-2B` backbone. See [Run on AWS Deadline Cloud](README.md#run-on-aws-deadline-cloud).

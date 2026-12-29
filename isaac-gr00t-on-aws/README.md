@@ -68,6 +68,9 @@ Both options use the **same container image** and produce the same output — fi
 - You need to keep GPU instances warm between runs
 - You're iterating rapidly on training configs
 
+AWS Deadline Cloud is a third option: the same training on a service-managed GPU fleet that scales to zero, with no
+VPC or container build. See [Run on AWS Deadline Cloud](#run-on-aws-deadline-cloud).
+
 ---
 
 ## Shared Prerequisites
@@ -119,6 +122,64 @@ SageMaker deployment for N1.7 on `ml.g6e.12xlarge` (4 GPUs, DeepSpeed ZeRO requi
 ### [AWS Batch Guide →](batch-training-guide.md)
 
 Terraform-based Batch deployment for N1.6: Foundation → VPC → Batch compute → Container build → Job submission → S3 checkpoints. **Fully validated end-to-end** with UR3 teleoperation data.
+
+### Run on AWS Deadline Cloud
+
+The job bundle in [`deadline/gr00t_finetune_n17`](deadline/gr00t_finetune_n17/) runs the same
+`train_entrypoint_n17.py` as the AWS Batch image, with the same settings, and writes checkpoints to the same S3 layout
+(`s3://<checkpoints bucket>/checkpoints/groot-n17/<job ID>/`). It installs Isaac-GR00T at the image's commit with
+`uv` in a conda environment instead of pulling the container, so it needs no container build or VPC.
+
+Like the Batch default, it keeps the vision tower frozen (`TUNE_VISUAL=0`), so one 48 GB L40S is enough. Training
+the vision tower too needs 4 GPUs, which the default fleet doesn't have.
+
+The fine-tune needs a Hugging Face token. GR00T N1.7 loads the gated `nvidia/Cosmos-Reason2-2B` backbone, and without
+access the job fails with a 401 `GatedRepoError`.
+
+1. Get a token:
+   1. Sign in to Hugging Face and accept the terms on the
+      [nvidia/Cosmos-Reason2-2B](https://huggingface.co/nvidia/Cosmos-Reason2-2B) model page.
+   2. Create a **Read** access token under **Settings > Access Tokens**.
+2. Install the Deadline Cloud CLI (`pip install deadline`), deploy [Foundation](../foundation/) and
+   [stage a dataset](batch-training-guide.md#step-4-prepare-and-stage-the-dataset).
+3. Raise the Deadline Cloud quota "OnDemand G instance GPUs per region" (`L-5D6BA491`) to at least 1. It is 0 in new
+   accounts. The deployment also creates a farm, and the Farms per Region quota (`L-2DEF7E07`) is 2.
+4. Deploy the farm, queue and a 1x L40S fleet that scales to zero. Pick one way to give the queue the token:
+   - **Create a secret** (`deadline_create_hf_token_secret = true`). Terraform creates an empty secret, and you set
+     its value with the command it outputs, so the token never reaches Terraform state:
+
+     ```bash
+     cd isaac-gr00t-on-aws/infra
+     terraform init
+     terraform apply -var="aws_region=us-east-2" -var="compute_backend=deadline" \
+       -var="deadline_create_hf_token_secret=true"
+     read -rs HF_TOKEN   # paste the token; it is not echoed
+     eval "$(terraform output -raw deadline_hf_token_set_command)"
+     unset HF_TOKEN
+     ```
+
+   - **Use an existing secret**: by default the queue reads `physical-ai/hf-token`, the secret the Batch path uses.
+     Set `deadline_hf_token_secret_name` to read another one. Leave `deadline_create_hf_token_secret` at false;
+     setting both fails the plan.
+
+   Never put the token itself in tfvars or on the command line. The secret can hold the bare token or JSON such as
+   `{"HF_TOKEN": "hf_..."}`.
+5. Submit. The job downloads the GR00T N1.7 model, so it needs `--accept-nvidia-gr00t-license`:
+
+   ```bash
+   cd ../../training/gr00t
+   python submit_batch_training_n17.py --backend deadline --dry-run --max-steps 15
+   python submit_batch_training_n17.py --backend deadline --accept-nvidia-gr00t-license --max-steps 15
+   ```
+
+   `--max-steps 15` is a smoke test. The farm, queue, buckets and token secret come from the Terraform outputs. Pass
+   `--dataset-s3-uri` to train on other data, and see `python submit_deadline_training_n17.py --help` for the rest.
+
+To use buckets other than Foundation's, set `deadline_datasets_bucket_name` and `deadline_checkpoints_bucket_name`.
+
+The first task on a new worker spends several minutes installing Isaac-GR00T; later tasks on the same worker reuse
+it. The participant-S3 model archives (`GROOT_BASE_MODEL_ARCHIVE_S3_URI` and related settings) aren't supported on
+this path.
 
 ---
 
