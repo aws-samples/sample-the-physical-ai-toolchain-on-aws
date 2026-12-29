@@ -14,6 +14,7 @@ REGION="${REGION:-us-east-2}"
 BUCKET="${DATA_BUCKET:-$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" \
   --query "Stacks[0].Outputs[?OutputKey=='DataBucketName'].OutputValue" --output text)}"
 PREFIX="${ASSETS_PREFIX:-openpi/assets}"
+LIBERO_REVISION="${LIBERO_REVISION:-a4336d589d589045d1c56423ffdf3b88a0e19b1f}"
 WORK="${WORK_DIR:-$HOME/openpi-stage}"
 DEST="s3://${BUCKET}/${PREFIX}"
 
@@ -63,9 +64,10 @@ PY
 curl -fsSL -o "$WORK/openpi/big_vision/paligemma_tokenizer.model" \
   https://storage.googleapis.com/big_vision/paligemma_tokenizer.model
 
-# 3. LIBERO dataset from Hugging Face.
+# 3. LIBERO dataset from Hugging Face, pinned to the revision the measured runs used.
 "$UV" tool run --from huggingface_hub hf download physical-intelligence/libero \
-  --repo-type dataset --local-dir "$WORK/lerobot/physical-intelligence/libero"
+  --repo-type dataset --revision "$LIBERO_REVISION" \
+  --local-dir "$WORK/lerobot/physical-intelligence/libero"
 rm -rf "$WORK/lerobot/physical-intelligence/libero/.cache"
 
 # 4. Upload.

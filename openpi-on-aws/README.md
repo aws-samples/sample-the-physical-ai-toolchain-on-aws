@@ -11,7 +11,8 @@ Fine-tune Physical Intelligence's [π0.5](https://www.physicalintelligence.compa
 |---|---|
 | openpi | commit `215abfb` |
 | Base model | `gs://openpi-assets/checkpoints/pi05_base` (12.4 GB) |
-| Dataset | `physical-intelligence/libero` on Hugging Face, LeRobot v2.0, 1,693 episodes, 273,465 frames, CC-BY-4.0 |
+| Dataset | `physical-intelligence/libero` on Hugging Face at revision `a4336d5`, LeRobot v2.0, 1,693 episodes, 273,465 frames, CC-BY-4.0 |
+| License | openpi code: Apache 2.0. π0.5 builds on PaliGemma; review the Gemma Terms of Use that openpi includes as `LICENSE_GEMMA.txt` before you use the weights |
 | Python | 3.11.9 (uv) |
 
 ## Training config

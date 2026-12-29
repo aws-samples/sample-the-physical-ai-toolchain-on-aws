@@ -113,7 +113,7 @@ modules:
     use_when: "Robot-arm manipulation with an open-weight VLA (Physical Intelligence pi0.5)."
     avoid_when: "Humanoid embodiment (pi0.5 was not pretrained on humanoids); the customer asks for pi1 (no open weights, API only)."
     compute: "Own AWS Batch queue pi05-libero-queue, g6e.4xlarge (L40S 48 GB), LoRA"
-    measured: "300 steps: about 50 min per job (assets 4 min, norm stats 17 min, training 25 min); 4.1 s/step at batch 32; 30,000 steps about 35 h; image build 23 min, asset staging 13 min"
+    measured: "300 steps: 45 to 65 min per job (instance and image up to 20 min, assets 4 min, norm stats 17 min, training 25 min); 4.1 s/step at batch 32; image build 23 min, asset staging 13 min"
     parameters: { BuildOpenpiImage: "true", StageOpenpiAssets: "true" }
     license: "openpi code Apache 2.0; check the pi0.5 weight terms (PaliGemma based)"
     diagram: openpi-aws-architecture.png
