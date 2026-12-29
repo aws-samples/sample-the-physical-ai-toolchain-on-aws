@@ -1,0 +1,47 @@
+version: 0.2
+
+# Builds the Isaac Sim AWS Batch container in CodeBuild and pushes it to ECR.
+# Replaces the local `docker build` path (batch-scripts/push_image.sh) per PR #17
+# review F005 ("No Docker required locally - build in CodeBuild") and F009 (NGC key
+# read from Secrets Manager, not a local shell export).
+#
+# Base image is NVIDIA NGC (nvcr.io/nvidia/isaac-sim:6.0.0, digest-pinned in the
+# Dockerfile), so an NGC API key is required. The base is NOT an AWS Deep Learning
+# Container, so no extra ECR account login is needed (unlike gr00t-training).
+#
+# Env vars provided by aws_codebuild_project in isaac-sim-on-aws/infra/batch-codebuild.tf:
+#   ECR_REPO_URI        - full ECR repo URI (.../<project_name>/isaac-sim-batch)
+#   AWS_DEFAULT_REGION  - build region
+#   NGC_SECRET_NAME     - Secrets Manager secret id holding the NGC API key
+#   IMAGE_TAG           - immutable tag to push (e.g. v1). MUST be unique per build;
+#                         the ECR repo is IMMUTABLE (see PR #17 F021 for the follow-up
+#                         that makes the tag a per-commit value).
+#
+# Started as a NO_SOURCE project with a packaged repo-source override so the
+# containers/isaac-sim-batch/ build context is present (same pattern as isaac-lab /
+# gr00t). Example:
+#   aws codebuild start-build --project-name <prefix>-isaac-sim-batch-build \
+#     --source-type-override S3 --source-location-override s3://<bucket>/source.zip \
+#     --environment-variables-override name=IMAGE_TAG,value=v1
+
+phases:
+  pre_build:
+    commands:
+      - echo "Build started on $(date)"
+      - REGISTRY=$(echo "$ECR_REPO_URI" | cut -d/ -f1)
+      - echo "Logging in to ECR registry $REGISTRY..."
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+      - echo "Logging in to NGC (nvcr.io)..."
+      - NGC_API_KEY=$(aws secretsmanager get-secret-value --secret-id "$NGC_SECRET_NAME" --region "$AWS_DEFAULT_REGION" --query SecretString --output text)
+      - echo "$NGC_API_KEY" | docker login nvcr.io --username '$oauthtoken' --password-stdin
+  build:
+    commands:
+      - echo "Building isaac-sim-batch image (tag ${IMAGE_TAG:-v1})..."
+      - echo "Build context:" && ls containers/isaac-sim-batch/
+      - docker build --platform linux/amd64 -t isaac-sim-batch -f containers/isaac-sim-batch/container/Dockerfile containers/isaac-sim-batch/
+      - docker tag isaac-sim-batch:latest "$ECR_REPO_URI:${IMAGE_TAG:-v1}"
+  post_build:
+    commands:
+      - echo "Pushing to ECR..."
+      - docker push "$ECR_REPO_URI:${IMAGE_TAG:-v1}"
+      - 'echo "Done. Image: $ECR_REPO_URI:${IMAGE_TAG:-v1}"'

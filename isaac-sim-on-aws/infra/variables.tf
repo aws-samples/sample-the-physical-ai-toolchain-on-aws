@@ -16,6 +16,12 @@ variable "project_name" {
   default     = "physical-ai"
 }
 
+variable "enable_workstation" {
+  description = "Deploy the GUI/Headless GPU workstation. Set false for a Batch-only deployment (enable_batch = true), which needs no ami_id."
+  type        = bool
+  default     = true
+}
+
 variable "instance_type" {
   description = "EC2 instance type for Isaac Sim workstation"
   type        = string
@@ -23,8 +29,9 @@ variable "instance_type" {
 }
 
 variable "ami_id" {
-  description = "AMI ID for Isaac Sim (use the NVIDIA Isaac Sim Marketplace AMI for your region)"
+  description = "AMI ID for Isaac Sim (NVIDIA Isaac Sim Marketplace AMI for your region). Required only when enable_workstation = true; leave empty for a Batch-only deploy."
   type        = string
+  default     = ""
 }
 
 variable "key_name" {
