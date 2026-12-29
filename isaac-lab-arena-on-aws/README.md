@@ -68,8 +68,18 @@ runs unless you request a shorter path.
 | `gr00t-n16-arena` | GR00T N1.6 | Isaac Lab Arena, GR1 fridge task — main walkthrough | Local, managed |
 | `gr00t-n17-arena` | GR00T N1.7 | Isaac Lab Arena, GR1 fridge task | Managed |
 | `gr00t-n17-libero` | GR00T N1.7 | LIBERO spatial, ten tasks | Local, managed |
+| `gr00t-n17-libero-object` | GR00T N1.7 | LIBERO object, ten tasks — with `--checkpoint-s3` | Managed |
+| `gr00t-n17-libero-goal` | GR00T N1.7 | LIBERO goal, ten tasks — with `--checkpoint-s3` | Managed |
+| `gr00t-n17-libero-10` | GR00T N1.7 | LIBERO 10 (long-horizon), ten tasks — with `--checkpoint-s3` | Managed |
 | `molmoact2-libero` | MolmoAct2 | LIBERO spatial, ten tasks | Local, managed |
 | `openvla-libero` | OpenVLA | LIBERO spatial, ten tasks | Local, managed |
+
+The `gr00t-n17-libero-object`, `-goal` and `-10` cells score an existing
+GR00T N1.7 checkpoint on the other LIBERO suites, including suites it was not
+trained on: pass the same `--checkpoint-s3` archive to each cell. LIBERO goal
+and LIBERO 10 declare no GR00T training dataset, so a run without
+`--checkpoint-s3` is refused at launch. A full training run on the object
+cell has not been exercised.
 
 OpenVLA/MolmoAct2 with Arena and N1.6 with LIBERO are not supported.
 See [model and embodiment compatibility](#model-and-embodiment-compatibility)
@@ -132,7 +142,7 @@ you are starting with a new account.
 | --- | --- |
 | Tools | Bash, Git, **Python 3.10–3.12**, AWS CLI v2, **Terraform ≥1.9**, and outbound HTTPS. Use their supported platform installers. |
 | Target AWS account | A working provisioning/admin profile able to create infrastructure and grant the runtime roles access. Application deployment is supported in **us-east-1 only**. |
-| Hugging Face token | A read token from [HF settings](https://huggingface.co/settings/tokens), with the [GR00T N1.6 model terms](https://huggingface.co/nvidia/GR00T-N1.6-3B) accepted and access to the [Arena dataset](#prerequisite--huggingface-token-required-for-every-gr00t-run). Store it as `vla-pipeline/hf-token` in target Secrets Manager. |
+| Hugging Face token | A read token from [HF settings](https://huggingface.co/settings/tokens), with the [GR00T N1.6 model terms](https://huggingface.co/nvidia/GR00T-N1.6-3B) accepted and access to the [Arena dataset](#prerequisite--huggingface-token-required-for-every-gr00t-run). GR00T N1.7 cells also need the terms of the gated [Cosmos-Reason2-2B](https://huggingface.co/nvidia/Cosmos-Reason2-2B) backbone accepted. Store it as `vla-pipeline/hf-token` in target Secrets Manager. |
 | NVIDIA NGC key | A personal key with NGC Catalog access from [NGC API Keys](https://org.ngc.nvidia.com/setup/api-keys), with the required NVIDIA terms accepted. Store it as `vla-pipeline/ngc-token` in target Secrets Manager. |
 | Managed execution | SageMaker **Training** GPU quota for both GPU steps, plus CPU Processing quota for Validate. Quota does not guarantee capacity. |
 | Local execution | A running GPU host, NVIDIA drivers, SSM agent, AWS CLI, outbound access and separate mounted scratch storage. Automated preparation supports x86-64 Ubuntu 22.04. See the host setup note below. |
@@ -831,6 +841,10 @@ an immutable commit. The selected token must have access to these resources.
    GR00T base-model repo you are fine-tuning (e.g.
    [nvidia/GR00T-N1.6-3B](https://huggingface.co/nvidia/GR00T-N1.6-3B)) and click **Agree** to accept
    its license — the token only works after the license is accepted.
+   For a GR00T N1.7 cell, also open
+   [nvidia/Cosmos-Reason2-2B](https://huggingface.co/nvidia/Cosmos-Reason2-2B) and accept its
+   terms: N1.7 loads that gated backbone in both FineTune and SimEval, and the
+   `nvidia/GR00T-N1.7-3B` page itself shows no terms to accept.
 
 2. **Store it in the target AWS account** at the name the pipeline reads (default
    `vla-pipeline/hf-token`, in the pipeline's region). The secure-file commands

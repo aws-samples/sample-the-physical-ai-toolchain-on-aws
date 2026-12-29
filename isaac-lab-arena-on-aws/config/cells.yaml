@@ -30,3 +30,25 @@ openvla-libero:
   simulator: libero
   suite: libero_spatial
   local_profile: openvla-libero
+# The other three LIBERO suites for GR00T N1.7, for scoring one checkpoint on a
+# suite it was not trained on (--checkpoint-s3). libero_goal and libero_10
+# declare no GR00T fine-tune dataset, so the launcher refuses a FineTune there;
+# these cells have been exercised with --checkpoint-s3 only.
+gr00t-n17-libero-object:
+  model: gr00t
+  version: n17
+  simulator: libero
+  suite: libero_object
+  local_profile: null
+gr00t-n17-libero-goal:
+  model: gr00t
+  version: n17
+  simulator: libero
+  suite: libero_goal
+  local_profile: null
+gr00t-n17-libero-10:
+  model: gr00t
+  version: n17
+  simulator: libero
+  suite: libero_10
+  local_profile: null
