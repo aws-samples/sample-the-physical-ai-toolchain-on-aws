@@ -25,6 +25,10 @@ class Episode(BaseModel):
     instruction: str | None = None
     robot_profile: str | None = None   # "human" | "yam" | "dex" | ...
     fps: float = 4.0
+    # Where the episode came from, set by the dataset reader (annotation.formats):
+    # {"format", "dataset", "episode_index", "capabilities"}. Writers use it to copy the source
+    # episode's actions, state and videos into the labelled output.
+    source: dict | None = None
 
 
 class Segment(BaseModel):

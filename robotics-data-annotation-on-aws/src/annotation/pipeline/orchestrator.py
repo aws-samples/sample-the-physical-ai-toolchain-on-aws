@@ -78,6 +78,8 @@ class AnnotationResult:
     views: list[dict] = field(default_factory=list)
     # whether long-video preprocessing ran, why, its settings, and what stitching reported
     preprocess: dict | None = None
+    # where the episode came from (dataset format, path, episode index, what the input contains)
+    source: dict | None = None
 
 
 def is_exportable(result: "AnnotationResult") -> bool:
@@ -156,6 +158,7 @@ def run_episode(ep: Episode, cfg: RunConfig, probe: DurationProbe | None = None)
             episode_id=ep.id, segments=seg_annos, providers=providers,
             views=[v.model_dump() for v in ep.views],
             preprocess=preprocess_info or None,
+            source=ep.source,
         )
     except Exception as exc:  # record stage + error, halt (Req 3.4, 10.2)
         return AnnotationResult(
@@ -163,4 +166,5 @@ def run_episode(ep: Episode, cfg: RunConfig, probe: DurationProbe | None = None)
             stage=f"failed:{stage}", error=str(exc),
             views=[v.model_dump() for v in ep.views],
             preprocess=preprocess_info or None,
+            source=ep.source,
         )

@@ -137,7 +137,9 @@ workforce or consolidation.
 PYTHONPATH=src python -m annotation.cli run    --dataset <dir> --providers <cfg.yaml> --out out/ [--workers N]
 PYTHONPATH=src python -m annotation.cli review --episode out/<id>            # loopback review UI
 PYTHONPATH=src python -m annotation.cli view   --episode out/<id>            # print labels
-PYTHONPATH=src python -m annotation.cli export --episode out/<id> --out ds/  # LeRobot v2 (approved only)
+PYTHONPATH=src python -m annotation.cli export --run out/ --out ds/          # all approved episodes, one dataset
+PYTHONPATH=src python -m annotation.cli export --episode out/<id> --out ds/  # one approved episode
+PYTHONPATH=src python -m annotation.cli formats --dataset <dir>              # detected format + valid outputs
 PYTHONPATH=src python -m annotation.cli studio --root studio_data            # web app
 ```
 
@@ -150,12 +152,61 @@ PYTHONPATH=src python -m annotation.cli run --dataset examples/pick_place --prov
 Example configs: `configs/mock.yaml`, `configs/bedrock.yaml` (GPT‑6 captions),
 `configs/bedrock_full.yaml` (GPT‑6 segment + caption), `configs/cloud.yaml` (Qwen SageMaker + Batch reward).
 
-## Data format — LeRobot v2
+## Data formats
 
-Input and output are **LeRobot v2** (matching `isaac-gr00t-on-aws`):
-- **parquet** — per-frame rows incl. reward columns (`data/chunk-000/episode_000000.parquet`)
-- **mp4** — camera views (main + wrist) under `videos/chunk-000/observation.images.<role>/`
-- **`meta/`** — `info.json`, `tasks.jsonl` (captions), `episodes.jsonl`, `annotation_provenance.json`
+`run --dataset` reads these input formats, detected from the files or set with `--format`:
+
+| Input format | What it is | What the pipeline uses |
+|---|---|---|
+| `episode-json` | A folder per episode with an `episode.json` and its videos (see `examples/`) | The videos and the instruction |
+| `lerobot` | A LeRobot v2 dataset (v2.0 or v2.1), plain or GR00T's flavour with `meta/modality.json`, for example GR00T's `demo_data/droid_sample` | Each episode's camera videos and task. Actions and state are copied to the output untouched. |
+
+The input is checked before any model runs: missing or malformed `meta/` files, parquet row
+counts that don't match `episodes.jsonl`, missing videos and unknown cameras are reported
+together, and the run stops. LeRobot v3 is rejected with a pointer to GR00T's v3-to-v2 converter.
+
+Models read one camera, the **primary camera**: the first non-wrist camera by default, or set
+it with `--primary-camera`. For `episode-json`, the view marked `is_primary` is used.
+
+`export` writes approved episodes as one dataset (`--run out/` for a whole run, `--episode` for
+one). An output format is only offered when the input supports it:
+
+| Output format | What you get | Available when |
+|---|---|---|
+| `lerobot` | LeRobot v2. For LeRobot input: a copy of the source episodes with label columns added. For `episode-json` input: frame rows generated from the labels at `--fps` (default 4), as before. | Always |
+| `gr00t-lerobot` | `lerobot` plus `meta/modality.json` with the label column registered under `annotation`, so GR00T training reads it | The input is LeRobot with `action`, `observation.state` and `meta/modality.json` |
+
+The default output keeps the input's own format: `gr00t-lerobot` for GR00T LeRobot input,
+`lerobot` otherwise. Asking for an output the input can't support stops with the reason and
+the valid choices; pass `--output-format` to `run` to check that before annotating.
+
+```bash
+python -m annotation.cli formats --dataset demo_data/droid_sample
+# input: lerobot v2.1 (...)
+# episodes: 3, 15 fps
+# cameras: exterior_1_left, wrist_left (primary: exterior_1_left)
+# actions: yes, state: yes, GR00T modality.json: yes
+# output formats:
+#   lerobot        valid
+#   gr00t-lerobot  valid, default
+```
+
+For LeRobot input, every source column is kept and three are added:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `annotation.auto.subtask_description` | int64 | Index into `meta/tasks.jsonl` of the caption for the segment this frame is in. Frames outside every segment point at an empty task `""`. Rename with `--annotation-key`. |
+| `reward.outcome` | float32 | Episode outcome score |
+| `reward.process` | float32 | Progress score of the frame's segment |
+
+Existing tasks keep their indices, so the source's `task_index` column stays valid; captions
+are appended to `tasks.jsonl`. Episodes are renumbered from 0, because only approved episodes
+are exported; `meta/annotation_provenance.json` maps each one back to its source episode.
+`meta/stats.json` and `meta/relative_stats.json` are not copied: they describe the full
+source dataset, and GR00T regenerates `stats.json` when training starts.
+
+Not supported yet: LeRobot v3 input, RLDS (original DROID, Open X-Embodiment), Isaac Lab HDF5,
+supplying your own `modality.json` for plain LeRobot input, and S3 datasets.
 
 ## Deploy (cloud)
 

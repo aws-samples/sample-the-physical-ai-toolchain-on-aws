@@ -71,6 +71,7 @@ def write(result: AnnotationResult, out_dir: str) -> str:
             "edit_provenance": result.edit_provenance,
             "views": result.views,
             "preprocess": result.preprocess,
+            "source": result.source,
             "segments": [vars(s) for s in result.segments],
         }, indent=2)
     )
@@ -94,4 +95,5 @@ def load(episode_dir: str) -> AnnotationResult:
         edit_provenance=d.get("edit_provenance", []),
         views=d.get("views", []),
         preprocess=d.get("preprocess"),
+        source=d.get("source"),
     )
