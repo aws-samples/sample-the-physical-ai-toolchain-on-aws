@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Single inference — Annotation Studio</title>
+<link rel="stylesheet" href="/app.css" />
+<style> .form { max-width: 720px; } #status { margin-top: 1rem; color: var(--muted); } </style>
+</head>
+<body>
+  <nav class="nav">
+    <span class="brand">🎬 Annotation Studio</span>
+    <a href="/" class="active">Single inference</a>
+    <a href="/batch">Batch inference</a>
+  </nav>
+  <div class="wrap">
+    <h1>Single inference</h1>
+    <p class="muted">Annotate one video: upload, run the models, then view it with its labels.</p>
+    <div class="panel form">
+      <label>Instruction (what the robot is doing)</label>
+      <input id="instruction" placeholder="e.g. open the drawer and place the cup inside" />
+      <label>Annotation model</label>
+      <select id="model" style="max-width:360px"></select>
+      <label>Video</label>
+      <div id="drop">Drop one video here, or click to choose</div>
+      <input id="file" type="file" accept="video/*" style="display:none" />
+      <div id="chosen" class="muted" style="margin-top:.5rem"></div>
+      <div style="margin-top:1rem"><button id="go" onclick="run()">Run inference</button></div>
+      <div id="status"></div>
+    </div>
+  </div>
+<script>
+const drop = document.getElementById('drop'), fileInput = document.getElementById('file');
+let picked = null;
+drop.onclick = () => fileInput.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); choose(e.dataTransfer.files[0]); };
+fileInput.onchange = () => choose(fileInput.files[0]);
+function choose(f) { picked = f; document.getElementById('chosen').textContent = f ? 'Selected: ' + f.name : ''; }
+function status(s) { document.getElementById('status').textContent = s; }
+
+(async function initModels() {
+  const models = await (await fetch('/api/models')).json();
+  document.getElementById('model').innerHTML =
+    models.map(m => `<option value="${m.id}">${m.label}</option>`).join('');
+})();
+
+async function run() {
+  if (!picked) return status('choose a video first');
+  document.getElementById('go').disabled = true;
+  const id = (picked.name.replace(/\.[^.]+$/, '') || 'ep') + '_' + Date.now().toString().slice(-6);
+  status('creating episode…');
+  const r = await fetch('/api/episode', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ dataset: 'single', id, instruction: document.getElementById('instruction').value,
+                           views: [{ role: 'main', filename: picked.name, is_primary: true }] }) });
+  const { dir } = await r.json();
+  status('uploading video…');
+  await fetch(`/api/upload?dir=${encodeURIComponent(dir)}&filename=${encodeURIComponent(picked.name)}`,
+              { method:'PUT', body: picked });
+  const model = document.getElementById('model').value;
+  await fetch('/api/run', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ dir, model }) });
+  // poll until annotation is ready, then show the video + labels.
+  // real models (GPT-6) take a while per clip, so wait up to ~10 min.
+  const t0 = Date.now();
+  for (let i = 0; i < 600; i++) {
+    const res = await fetch('/api/data?dir=' + encodeURIComponent(dir));
+    if (res.ok) { location.href = '/review?dir=' + encodeURIComponent(dir) + '&from=single'; return; }
+    status(`running inference… ${Math.round((Date.now()-t0)/1000)}s`);
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  status('still running — open Batch inference to check status.');
+  document.getElementById('go').disabled = false;
+}
+</script>
+</body>
+</html>
