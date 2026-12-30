@@ -1,0 +1,15 @@
+# runtime data / outputs
+studio_data/
+out/
+out_*/
+ds_*/
+*.log
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# examples media (sample clips copied in locally)
+examples/**/*.mp4

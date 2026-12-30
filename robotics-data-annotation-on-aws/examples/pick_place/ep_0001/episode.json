@@ -1,0 +1,10 @@
+{
+  "id": "ep_0001",
+  "instruction": "a robot manipulation task (DROID teleoperation sample clip)",
+  "robot_profile": "yam",
+  "fps": 4.0,
+  "views": [
+    { "role": "main", "uri": "examples/pick_place/ep_0001/main.mp4", "is_primary": true },
+    { "role": "left_wrist", "uri": "examples/pick_place/ep_0001/left_wrist.mp4", "is_primary": false }
+  ]
+}
