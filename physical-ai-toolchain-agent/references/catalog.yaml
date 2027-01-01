@@ -28,7 +28,7 @@ modules:
     use_when: "Photoreal rendering, RTX sensors, OpenUSD scenes, or interactive validation in a GUI are needed."
     avoid_when: "Only fast headless physics for RL is needed and NVIDIA licenses are not acceptable."
     compute: "Existing DCV workstation; no extra AWS resources"
-    measured: "About 30 min Astra scene building; about 90 min policy validation"
+    measured: "About 15 min setup review; about 30 min Astra scene building; about 60 min policy validation"
     parameters: {}
     license: NVIDIA Isaac Sim
     diagram: isaac-sim-aws-architecture.png
@@ -66,7 +66,7 @@ modules:
     use_when: "Humanoid manipulation from demonstrations with a humanoid-pretrained foundation model."
     avoid_when: "The robot is a single arm and open (non-NVIDIA) weights are preferred; consider pi-openpi."
     compute: "AWS Batch g7e.12xlarge (2x RTX PRO 6000 Blackwell)"
-    measured: "15-step preflight about 17 min, about $0.85; 10,000 steps about 8.5 h on g6e.4xlarge"
+    measured: "15-step preflight about 17 min, about $0.85; 10,000 steps about 8.1 h on g6e.4xlarge (extrapolated from 2,000 steps in 97 min)"
     parameters: { BuildGr00tImage: "true", NgcApiKey: "<or CentralBaseImageUri>" }
     license: NVIDIA Isaac GR00T N1.7 model terms
     diagram: isaac-gr00t-aws-architecture.png
