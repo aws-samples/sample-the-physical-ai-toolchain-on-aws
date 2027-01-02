@@ -1,0 +1,10 @@
+[project]
+name = "robotics-data-annotation-pipeline"
+version = "0.0.1"
+description = "Data annotation pipeline component of the Physical AI Toolchain on AWS"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-q"
